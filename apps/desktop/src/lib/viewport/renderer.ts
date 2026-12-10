@@ -523,6 +523,23 @@ export class ViewportRenderer {
     this.request();
   }
 
+  /** Displayed sRGB color at a client point; renders a frame first since the drawing buffer isn't preserved. */
+  sample(clientX: number, clientY: number): [number, number, number] | null {
+    const rect = this.canvas.getBoundingClientRect();
+    const dpr = this.renderer.getPixelRatio();
+    const gl = this.renderer.getContext();
+    const x = Math.floor((clientX - rect.left) * dpr);
+    const y = Math.floor((rect.bottom - clientY) * dpr);
+    if (x < 0 || y < 0 || x >= gl.drawingBufferWidth || y >= gl.drawingBufferHeight) return null;
+    if (this.mode === "3d") this.renderer.render(this.scene, this.camera);
+    else this.renderer.render(this.flatScene, this.flatCamera);
+    const px = new Uint8Array(4);
+    gl.readPixels(x, y, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
+    if (px[3] === 0) return null;
+    const a = px[3] / 255;
+    return [px[0] / a, px[1] / a, px[2] / a];
+  }
+
   private request() {
     if (this.frame || this.disposed) return;
     this.frame = requestAnimationFrame(() => this.draw());

@@ -97,12 +97,41 @@ pub struct MetallicParams {
     /// Constant metallic value. Set to -1 to detect metal with the brightness/saturation heuristic.
     #[schemars(range(min = -1.0, max = 1.0))]
     pub constant: f32,
+    /// Base color pixels close to `select_color` become metal (overrides the constant and the heuristic).
+    #[schemars(extend("x-ui" = {"group": "Color selection"}))]
+    pub color_select: bool,
+    /// Color of the metal regions, as #RRGGBB.
+    #[schemars(extend("x-ui" = {"widget": "color", "group": "Color selection"}))]
+    pub select_color: String,
+    /// Maximum RGB distance to `select_color` (0 = exact match, 1 = everything); `softness` widens the edge.
+    #[schemars(range(min = 0.0, max = 1.0), extend("x-ui" = {"group": "Color selection"}))]
+    pub tolerance: f32,
+    /// Swap metal and non-metal in the result.
+    pub invert: bool,
 }
 
 impl Default for MetallicParams {
     fn default() -> Self {
-        Self { value_threshold: 0.75, saturation_max: 0.25, softness: 0.08, constant: 0.0 }
+        Self {
+            value_threshold: 0.75,
+            saturation_max: 0.25,
+            softness: 0.08,
+            constant: 0.0,
+            color_select: false,
+            select_color: "#C0C0C0".into(),
+            tolerance: 0.15,
+            invert: false,
+        }
     }
+}
+
+fn parse_hex(s: &str) -> Option<[f32; 3]> {
+    let h = s.trim().trim_start_matches('#');
+    if h.len() != 6 {
+        return None;
+    }
+    let v = u32::from_str_radix(h, 16).ok()?;
+    Some([((v >> 16) & 255) as f32 / 255.0, ((v >> 8) & 255) as f32 / 255.0, (v & 255) as f32 / 255.0])
 }
 
 #[generator]
@@ -119,7 +148,7 @@ impl TypedGenerator for MetallicFromColor {
 
     fn describe() -> GeneratorDescriptor {
         GeneratorDescriptor::new("metallic.from_color", 1, "Metallic from color", Category::Material)
-            .description("Metallic map from a constant, a bright/desaturated heuristic, or an external mask (e.g. a SAM 2 segmentation).")
+            .description("Metallic map from a constant, a bright/desaturated heuristic, a picked base color with tolerance, or an external mask (e.g. a SAM 2 segmentation).")
             .alias("metallic")
             .input(PortSpec::image("image").kind(MapKind::BaseColor).required())
             .input(PortSpec::image("mask").kind(MapKind::Mask).doc("Metal regions; overrides the heuristic"))
@@ -129,23 +158,31 @@ impl TypedGenerator for MetallicFromColor {
 
     fn run_typed(&self, _ctx: &mut RunContext, inputs: &Ports, p: Self::Params) -> Result<Ports> {
         let color = inputs.image("image")?.to_srgb().to_channels(3);
-        if let Some(mask) = inputs.opt_image("mask") {
+        let (w, h) = (color.width(), color.height());
+        let out = if let Some(mask) = inputs.opt_image("mask") {
             let m = mask.to_channels(1);
             m.ensure_same_size(&color)?;
-            return Ok(Ports::single("metallic", m.map(|v| v.clamp(0.0, 1.0)).with_kind(MapKind::Metallic)));
-        }
-        if p.constant >= 0.0 {
-            return Ok(Ports::single("metallic", Image::filled(color.width(), color.height(), 1, &[p.constant.max(0.0)]).with_kind(MapKind::Metallic)));
-        }
-        let out = Image::from_fn_gray(color.width(), color.height(), |x, y| {
-            let px = color.pixel(x, y);
-            let (_, s, v) = rgb_to_hsv(px[0], px[1], px[2]);
-            let bright = smoothstep(p.value_threshold - p.softness, p.value_threshold + p.softness, v);
-            let gray = 1.0 - smoothstep(p.saturation_max - p.softness, p.saturation_max + p.softness, s);
-            bright * gray
-        })
-        .with_kind(MapKind::Metallic);
-        Ok(Ports::single("metallic", out))
+            m.map(|v| v.clamp(0.0, 1.0))
+        } else if p.color_select {
+            let target = parse_hex(&p.select_color).ok_or_else(|| Error::params(format!("select_color: expected #RRGGBB, got '{}'", p.select_color)))?;
+            Image::from_fn_gray(w, h, |x, y| {
+                let px = color.pixel(x, y);
+                let d = (0..3).map(|c| (px[c] - target[c]).powi(2)).sum::<f32>().sqrt() / 3f32.sqrt();
+                1.0 - smoothstep(p.tolerance, p.tolerance + p.softness, d)
+            })
+        } else if p.constant >= 0.0 {
+            Image::filled(w, h, 1, &[p.constant.max(0.0)])
+        } else {
+            Image::from_fn_gray(w, h, |x, y| {
+                let px = color.pixel(x, y);
+                let (_, s, v) = rgb_to_hsv(px[0], px[1], px[2]);
+                let bright = smoothstep(p.value_threshold - p.softness, p.value_threshold + p.softness, v);
+                let gray = 1.0 - smoothstep(p.saturation_max - p.softness, p.saturation_max + p.softness, s);
+                bright * gray
+            })
+        };
+        let out = if p.invert { out.map(|v| 1.0 - v) } else { out };
+        Ok(Ports::single("metallic", out.with_kind(MapKind::Metallic)))
     }
 }
 
@@ -295,5 +332,28 @@ impl TypedGenerator for AlbedoDelight {
             return Ok(Ports::single("albedo", out.with_kind(MapKind::Albedo).with_color_space(sigmaray_core::ColorSpace::Srgb)));
         }
         Ok(Ports::single("albedo", delight(color, &p)))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn metallic(img: Image, params: serde_json::Value) -> Vec<f32> {
+        let g = sigmaray_sdk::Typed::new(MetallicFromColor);
+        let out = sigmaray_sdk::Generator::run(&g, &mut RunContext::new(), Ports::single("image", img), params).unwrap();
+        let m = out.image("metallic").unwrap();
+        (0..m.width()).map(|x| m.get(x, 0, 0)).collect()
+    }
+
+    #[test]
+    fn color_select_with_tolerance_and_invert() {
+        let colors = [[1.0, 0.0, 0.0], [0.95, 0.05, 0.0], [0.0, 0.0, 1.0]];
+        let img = Image::from_fn(3, 1, 3, |x, _, px| px.copy_from_slice(&colors[x as usize])).with_color_space(sigmaray_core::ColorSpace::Srgb);
+        let p = serde_json::json!({ "color_select": true, "select_color": "#FF0000", "tolerance": 0.1, "softness": 0.0 });
+        assert_eq!(metallic(img.clone(), p.clone()), vec![1.0, 1.0, 0.0]);
+        let mut inv = p;
+        inv["invert"] = true.into();
+        assert_eq!(metallic(img, inv), vec![0.0, 0.0, 1.0]);
     }
 }

@@ -4,6 +4,7 @@
   import { app, type Channel, type Env, type Shape, type ViewMode } from "../store.svelte";
   import { api, mediaUrl } from "../api";
   import { ViewportRenderer, type TexSlot, type ViewInfo } from "../viewport/renderer";
+  import { registerPickSource } from "../eyedropper";
   import type { ImageView, ValueView } from "../types";
   import Icon from "./Icon.svelte";
 
@@ -12,6 +13,7 @@
   let r: ViewportRenderer | null = $state(null);
   let info = $state<ViewInfo>({ zoom: 1, width: 0, height: 0, pixel: null });
   let glError = $state<string | null>(null);
+  let unregisterPick = () => {};
 
   const MODES: { id: ViewMode; label: string; key: string }[] = [
     { id: "2d", label: "2D", key: "1" },
@@ -149,6 +151,7 @@
       vr.onInfo = (i) => (info = i);
       vr.onError = (m) => app.addLog("error", m);
       r = vr;
+      unregisterPick = registerPickSource(canvas, (x, y) => vr.sample(x, y));
     } catch (e) {
       glError = `WebGL 2 isn't available: ${e}`;
     }
@@ -164,6 +167,7 @@
     window.addEventListener("keydown", keys);
     return () => {
       window.removeEventListener("keydown", keys);
+      unregisterPick();
       r?.dispose();
     };
   });

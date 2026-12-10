@@ -1,6 +1,8 @@
 <script lang="ts">
   import { app } from "../store.svelte";
   import { formatNumber, isDefault, type Field } from "../schema";
+  import { pickColor } from "../eyedropper";
+  import Icon from "./Icon.svelte";
 
   let {
     field,
@@ -42,6 +44,11 @@
     if (field.min !== undefined) n = Math.max(field.min, n);
     if (field.max !== undefined && !field.softMax) n = Math.min(field.max, n);
     set(n);
+  }
+
+  async function pick() {
+    const hex = await pickColor();
+    if (hex) set(hex);
   }
 
   function toggleChoice(c: unknown) {
@@ -125,7 +132,11 @@
     {:else if field.kind === "textarea"}
       <textarea {id} rows="3" value={String(v ?? "")} onchange={(e) => set((e.target as HTMLTextAreaElement).value)}></textarea>
     {:else if field.kind === "color"}
-      <input {id} type="color" value={String(v ?? "#808080")} onchange={(e) => set((e.target as HTMLInputElement).value)} />
+      <div class="color">
+        <input {id} type="color" value={String(v ?? "#808080")} onchange={(e) => set((e.target as HTMLInputElement).value)} />
+        <span class="hex">{String(v ?? "#808080").toLowerCase()}</span>
+        <button class="pick" title="Pick a color from the screen (Esc cancels)" aria-label="Pick {field.label} from the screen" onclick={pick}><Icon name="pipette" size={14} /></button>
+      </div>
     {:else if field.kind === "json"}
       <textarea
         {id}
@@ -244,6 +255,34 @@
 
   .num.solo {
     width: 90px;
+  }
+
+  .color {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    width: 100%;
+  }
+
+  .hex {
+    flex: 1;
+    font-size: var(--fs-label);
+    font-family: ui-monospace, monospace;
+    color: var(--muted);
+  }
+
+  .pick {
+    border: 1px solid var(--line);
+    background: var(--raised);
+    color: var(--muted);
+    border-radius: var(--radius-s);
+    padding: 2px 4px;
+    line-height: 0;
+  }
+
+  .pick:hover {
+    color: var(--text);
+    border-color: var(--line-strong);
   }
 
   .switch {
