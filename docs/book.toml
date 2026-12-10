@@ -1,0 +1,14 @@
+[book]
+title = "Sigmaray"
+description = "PBR maps, seamless textures and high-to-low-poly baking: desktop app, CLI and agent API"
+authors = ["The Sigmaray contributors"]
+language = "en"
+src = "src"
+
+[output.html]
+git-repository-url = "https://github.com/ismael-wittwer/sigmaray"
+edit-url-template = "https://github.com/ismael-wittwer/sigmaray/edit/main/docs/{path}"
+no-section-label = true
+
+[output.html.search]
+limit-results = 30

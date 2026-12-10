@@ -1,0 +1,33 @@
+[package]
+name = "sigmaray-bake"
+description = "Sigmaray high-to-low-poly baker: MikkTSpace tangents, SAH BVH, GPU and CPU ray casting"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+keywords.workspace = true
+categories.workspace = true
+
+[features]
+gpu-tests = ["sigmaray-gpu/gpu-tests"]
+
+[dependencies]
+sigmaray-core.workspace = true
+sigmaray-sdk.workspace = true
+sigmaray-gpu.workspace = true
+glam.workspace = true
+rayon.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+schemars.workspace = true
+tracing.workspace = true
+bevy_mikktspace.workspace = true
+
+[dev-dependencies]
+sigmaray-io.workspace = true
+tempfile.workspace = true
+criterion.workspace = true
+
+[[bench]]
+name = "bake"
+harness = false

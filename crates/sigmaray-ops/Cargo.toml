@@ -1,0 +1,29 @@
+[package]
+name = "sigmaray-ops"
+description = "Built-in image generators for Sigmaray (height, normal, AO, materials, seamless, packing)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+keywords.workspace = true
+categories.workspace = true
+
+[dependencies]
+sigmaray-sdk.workspace = true
+sigmaray-core.workspace = true
+sigmaray-gpu.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+schemars.workspace = true
+rayon.workspace = true
+rustfft.workspace = true
+glam.workspace = true
+tracing.workspace = true
+
+[dev-dependencies]
+proptest.workspace = true
+criterion.workspace = true
+
+[[bench]]
+name = "ops"
+harness = false

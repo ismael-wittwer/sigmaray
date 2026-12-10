@@ -1,0 +1,8 @@
+[plugin]
+id = "examples.contrast"
+name = "contrast (WGSL)"
+version = "0.1.0"
+description = "A WGSL compute-shader generator."
+license = "MIT"
+kind = "declarative"
+capabilities = ["gpu"]

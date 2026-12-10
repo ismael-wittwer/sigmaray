@@ -1,0 +1,17 @@
+[package]
+name = "sigmaray-sdk-macros"
+description = "Procedural macros for the Sigmaray generator SDK"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+keywords.workspace = true
+categories.workspace = true
+
+[lib]
+proc-macro = true
+
+[dependencies]
+syn = { version = "2", features = ["full"] }
+quote = "1"
+proc-macro2 = "1"

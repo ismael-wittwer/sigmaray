@@ -1,0 +1,12 @@
+[plugin]
+id = "examples.posterize"
+name = "posterize (WASM)"
+version = "0.1.0"
+description = "A sandboxed WebAssembly component generator."
+license = "MIT"
+kind = "wasm"
+capabilities = []
+
+[wasm]
+component = "target/wasm32-wasip2/release/examples_posterize.wasm"
+build = "cargo build --release --target wasm32-wasip2"

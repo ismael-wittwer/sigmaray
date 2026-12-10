@@ -1,0 +1,40 @@
+type = "onnx"
+id = "examples.midas"
+version = 1
+name = "midas depth"
+category = "ai"
+description = "Relative depth with MiDaS v2.1 small (MIT). Replace the model and pipeline with your own."
+
+[model]
+id = "midas-midas-small"
+url = "https://github.com/isl-org/MiDaS/releases/download/v2_1/model-small.onnx"
+# sha256 = "..."   # pin the file; computed on first download when omitted
+license = "MIT"
+commercial_use = true
+size_mb = 66
+task = "depth"
+
+# How images are fed to the model (fields of sigmaray_sdk::model::ImageModelSpec).
+[pipeline]
+size = [256, 256]
+mean = [0.485, 0.456, 0.406]
+std = [0.229, 0.224, 0.225]
+normalize = "percentile"
+
+[[inputs]]
+name = "image"
+kind = "base_color"
+
+[[outputs]]
+name = "depth"
+kind = "depth"
+
+[[params]]
+name = "invert"
+type = "boolean"
+default = false
+description = "Invert the depth map"
+
+[[examples]]
+description = "Depth from a photo"
+cli = "sigmaray examples.midas photo.jpg -o out/"

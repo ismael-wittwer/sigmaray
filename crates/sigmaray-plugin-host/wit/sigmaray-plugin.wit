@@ -1,0 +1,55 @@
+package sigmaray:plugin@0.1.0;
+
+interface types {
+    record image {
+        width: u32,
+        height: u32,
+        channels: u8,
+        /// Interleaved f32 pixels, row-major, `width * height * channels` values.
+        data: list<f32>,
+        /// "srgb", "linear" or "non_color".
+        color-space: string,
+        /// Map kind, e.g. "base_color", "height", "normal".
+        kind: string,
+    }
+
+    variant value {
+        image(image),
+        scalar(f64),
+        text(string),
+        /// JSON document.
+        json(string),
+    }
+
+    record port {
+        name: string,
+        value: value,
+    }
+
+    record run-options {
+        preview: bool,
+        seed: u64,
+    }
+}
+
+interface host {
+    /// Report progress in 0..1.
+    progress: func(fraction: f32, message: string);
+    /// Poll for cooperative cancellation.
+    is-cancelled: func() -> bool;
+    /// level: "error", "warn", "info", "debug".
+    log: func(level: string, message: string);
+}
+
+world generator-plugin {
+    use types.{port, run-options};
+    import host;
+
+    /// JSON: {"api_version": 1, "generators": [{"descriptor": {...}, "params_schema": {...}}]}
+    /// (the same shape as the subprocess protocol's `initialize` reply).
+    export describe: func() -> string;
+
+    /// Run generator `id` (plain or `id@version`). Errors are plain messages or JSON
+    /// `{"code": "invalid_params", "message": "..."}` using the stable error codes.
+    export run: func(id: string, inputs: list<port>, params: string, options: run-options) -> result<list<port>, string>;
+}

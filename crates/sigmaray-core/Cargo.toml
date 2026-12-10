@@ -1,0 +1,23 @@
+[package]
+name = "sigmaray-core"
+description = "Core types for Sigmaray: images, color spaces, map kinds, meshes"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+keywords.workspace = true
+categories.workspace = true
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+schemars.workspace = true
+thiserror.workspace = true
+rayon.workspace = true
+glam.workspace = true
+sha2.workspace = true
+hex.workspace = true
+bytemuck.workspace = true
+
+[dev-dependencies]
+proptest.workspace = true

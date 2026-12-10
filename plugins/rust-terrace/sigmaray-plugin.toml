@@ -1,0 +1,12 @@
+[plugin]
+id = "examples.terrace"
+name = "terrace (Rust)"
+version = "0.1.0"
+description = "A Rust generator served as a subprocess plugin."
+license = "MIT"
+kind = "process"
+capabilities = []
+
+[process]
+command = "target/release/examples-terrace"
+build = "cargo build --release"

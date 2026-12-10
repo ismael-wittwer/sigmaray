@@ -1,0 +1,28 @@
+type = "wgsl"
+id = "examples.contrast"
+version = 1
+name = "contrast"
+category = "utility"
+description = "Adjusts contrast around mid-grey. Edit shader.wgsl to make it your own."
+tiling = true
+shader = "shader.wgsl"
+
+[[inputs]]
+name = "image"
+description = "Any map"
+
+[[outputs]]
+name = "image"
+
+[[params]]
+name = "amount"
+type = "number"
+default = 1.5
+min = 0.0
+max = 4.0
+description = "Contrast multiplier"
+ui = "slider"
+
+[[examples]]
+description = "Boost contrast"
+cli = "sigmaray examples.contrast in.png --amount 2 -o out/"

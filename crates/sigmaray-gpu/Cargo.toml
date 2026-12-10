@@ -1,0 +1,22 @@
+[package]
+name = "sigmaray-gpu"
+description = "wgpu compute context and WGSL kernel library for Sigmaray"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+keywords.workspace = true
+categories.workspace = true
+
+[features]
+# Fail GPU tests instead of skipping them when no adapter is found (GPU CI runners).
+gpu-tests = []
+
+[dependencies]
+sigmaray-core.workspace = true
+wgpu = "31"
+pollster.workspace = true
+bytemuck.workspace = true
+parking_lot.workspace = true
+tracing.workspace = true
+serde.workspace = true

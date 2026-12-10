@@ -1,0 +1,37 @@
+[package]
+name = "sigmaray-desktop"
+description = "Sigmaray desktop app: PBR maps, seamless textures and baking"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+keywords.workspace = true
+categories.workspace = true
+publish = false
+
+[[bin]]
+name = "sigmaray-desktop"
+path = "src/main.rs"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+tauri-plugin-dialog = "2"
+tauri-plugin-opener = "2"
+sigmaray-core.workspace = true
+sigmaray-io.workspace = true
+sigmaray-sdk.workspace = true
+sigmaray-graph.workspace = true
+sigmaray-ops.workspace = true
+sigmaray-ai.workspace = true
+sigmaray-bake.workspace = true
+sigmaray-api.workspace = true
+sigmaray-plugin-host.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+parking_lot.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+uuid.workspace = true

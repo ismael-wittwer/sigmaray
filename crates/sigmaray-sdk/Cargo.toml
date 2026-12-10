@@ -1,0 +1,21 @@
+[package]
+name = "sigmaray-sdk"
+description = "Stable plugin API for Sigmaray generators"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+keywords.workspace = true
+categories.workspace = true
+
+[dependencies]
+sigmaray-core.workspace = true
+sigmaray-gpu.workspace = true
+sigmaray-io.workspace = true
+sigmaray-sdk-macros.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+schemars.workspace = true
+inventory.workspace = true
+parking_lot.workspace = true
+tempfile.workspace = true

@@ -1,0 +1,12 @@
+[plugin]
+id = "examples.invert"
+name = "invert (Python)"
+version = "0.1.0"
+description = "A generator written in Python (standard library only)."
+license = "MIT"
+kind = "process"
+capabilities = []
+
+[process]
+command = "python"
+args = ["plugin.py"]

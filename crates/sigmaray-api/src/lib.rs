@@ -1,0 +1,25 @@
+//! The Sigmaray engine facade shared by the CLI, the MCP and HTTP servers and the desktop app.
+//!
+//! Everything a front-end can do goes through [`Engine`]: listing and describing ops, running a
+//! single op or a whole recipe, background jobs with event streams, and the machine-readable
+//! manifest / OpenAPI document generated from the registry.
+
+mod docs;
+mod engine;
+pub mod http;
+mod jobs;
+pub mod mcp;
+mod openapi;
+mod presets;
+mod request;
+mod summary;
+
+pub use docs::ops_markdown;
+pub use engine::{Engine, EngineConfig, OpRequest};
+pub use jobs::{JobInfo, JobStatus};
+pub use openapi::openapi;
+pub use presets::{ExportPreset, PresetFile, export_presets};
+pub use summary::{ExitCode, error_json, exit_code, summarize, value_summary};
+
+pub use sigmaray_graph as graph;
+pub use sigmaray_sdk as sdk;

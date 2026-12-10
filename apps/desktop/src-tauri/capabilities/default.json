@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "The main window: engine commands, file dialogs and revealing exported files.",
+  "windows": ["main"],
+  "permissions": ["core:default", "core:window:allow-set-theme", "dialog:default", "opener:default"]
+}

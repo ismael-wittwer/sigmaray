@@ -1,0 +1,12 @@
+[package]
+name = "examples-terrace"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+publish = false
+
+[dependencies]
+sigmaray-sdk = { path = "../../crates/sigmaray-sdk" }
+serde = { version = "1", features = ["derive"] }
+
+[workspace]

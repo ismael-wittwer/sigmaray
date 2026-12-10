@@ -1,0 +1,32 @@
+[package]
+name = "sigmaray-plugin-host"
+description = "Sigmaray plugin host: declarative WGSL/ONNX generators, subprocess and WASM component plugins"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+keywords.workspace = true
+categories.workspace = true
+
+[features]
+default = ["wasm"]
+wasm = ["dep:wasmtime", "dep:wasmtime-wasi"]
+gpu-tests = ["sigmaray-gpu/gpu-tests"]
+
+[dependencies]
+sigmaray-core.workspace = true
+sigmaray-io.workspace = true
+sigmaray-gpu.workspace = true
+sigmaray-sdk.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+toml.workspace = true
+directories.workspace = true
+parking_lot.workspace = true
+tracing.workspace = true
+wasmtime = { workspace = true, optional = true }
+wasmtime-wasi = { workspace = true, optional = true }
+
+[dev-dependencies]
+sigmaray-ops.workspace = true
+tempfile.workspace = true

@@ -1,0 +1,10 @@
+/target/
+plugins/*/target/
+plugins/*/Cargo.lock
+__pycache__/
+node_modules/
+apps/desktop/dist/
+apps/desktop/src-tauri/gen/
+*.onnx
+.DS_Store
+docs/book/

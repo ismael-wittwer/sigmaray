@@ -1,0 +1,54 @@
+name: Set up the Sigmaray build
+description: Rust toolchain, Linux system packages, cargo cache and the desktop frontend build.
+
+inputs:
+  components:
+    description: Extra rustup components
+    default: ""
+  frontend:
+    description: Build the desktop frontend (the Tauri crate embeds apps/desktop/dist)
+    default: "true"
+  targets:
+    description: Extra rustup targets
+    default: ""
+
+runs:
+  using: composite
+  steps:
+    - uses: dtolnay/rust-toolchain@stable
+      with:
+        components: ${{ inputs.components }}
+        targets: ${{ inputs.targets }}
+
+    - name: Linux packages
+      if: runner.os == 'Linux'
+      shell: bash
+      run: |
+        sudo apt-get update
+        sudo apt-get install -y --no-install-recommends \
+          build-essential pkg-config libssl-dev libdbus-1-dev \
+          libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev patchelf
+
+    - uses: Swatinem/rust-cache@v2
+      with:
+        key: ${{ inputs.targets }}
+
+    - uses: actions/setup-node@v4
+      if: inputs.frontend == 'true'
+      with:
+        node-version: 22
+        cache: npm
+        cache-dependency-path: apps/desktop/package-lock.json
+
+    - name: Frontend
+      if: inputs.frontend == 'true'
+      shell: bash
+      working-directory: apps/desktop
+      run: |
+        npm ci
+        npm run build
+
+    - name: Placeholder frontend
+      if: inputs.frontend != 'true'
+      shell: bash
+      run: mkdir -p apps/desktop/dist && [ -f apps/desktop/dist/index.html ] || echo '<!doctype html>' > apps/desktop/dist/index.html

@@ -1,0 +1,8 @@
+[plugin]
+id = "examples.midas"
+name = "midas (ONNX)"
+version = "0.1.0"
+description = "A local AI model wrapped as a generator."
+license = "MIT"
+kind = "declarative"
+capabilities = ["ai-local"]

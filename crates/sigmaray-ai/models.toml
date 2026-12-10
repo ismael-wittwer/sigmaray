@@ -1,0 +1,300 @@
+# Sigmaray model catalog.
+#
+# Every model records its upstream license, whether commercial use is allowed, where the weights
+# come from and how to feed it. Weights are downloaded on demand (`sigmaray models install <id>`),
+# never bundled. Licenses were checked against the upstream LICENSE files and model cards
+# (audit: 2026-12-10). Re-check before each release.
+#
+# `sha256` pins a download. When it is absent the first download's hash is recorded and every
+# later download or `sigmaray models verify` must match it (trust on first use).
+# Models without a published ONNX file carry an `export` script (tools/model-export) instead
+# of a `url`; install them with `sigmaray models import <id> <file.onnx>`.
+
+# ---------------------------------------------------------------------------------------------
+# Depth
+# ---------------------------------------------------------------------------------------------
+
+[[model]]
+id = "depth-anything-v2-small"
+name = "Depth Anything V2 Small"
+task = "depth"
+default = true
+license = "Apache-2.0"
+commercial_use = true
+url = "https://huggingface.co/onnx-community/depth-anything-v2-small/resolve/main/onnx/model.onnx"
+sha256 = "afb6a5c28f3b6bf1618c6e43f02073ef9dfdc70e937502d51603e57b0a1df10c"
+homepage = "https://github.com/DepthAnything/Depth-Anything-V2"
+size_mb = 99
+notes = "Fast and sharp relative depth. Only the Small checkpoint is Apache-2.0 (Base/Large/Giant are CC-BY-NC-4.0)."
+[model.pipeline]
+max_side = 518
+multiple_of = 14
+mean = [0.485, 0.456, 0.406]
+std = [0.229, 0.224, 0.225]
+normalize = "min_max"
+
+[[model]]
+id = "depth-anything-v1-small"
+name = "Depth Anything V1 Small"
+task = "depth"
+license = "Apache-2.0"
+commercial_use = true
+url = "https://huggingface.co/Xenova/depth-anything-small-hf/resolve/main/onnx/model.onnx"
+sha256 = "c222151fa1a941b7a075efdee44a85bb22e1bc07dce3659a03cb3f4eb53dd213"
+homepage = "https://github.com/LiheYoung/Depth-Anything"
+size_mb = 99
+[model.pipeline]
+max_side = 518
+multiple_of = 14
+mean = [0.485, 0.456, 0.406]
+std = [0.229, 0.224, 0.225]
+normalize = "min_max"
+
+[[model]]
+id = "depth-anything-v1-base"
+name = "Depth Anything V1 Base"
+task = "depth"
+license = "Apache-2.0"
+commercial_use = true
+url = "https://huggingface.co/Xenova/depth-anything-base-hf/resolve/main/onnx/model.onnx"
+sha256 = "15009a98d33ceb6fa5080a3129108ba8cefb4367bd7aa800ff3dd77092255940"
+homepage = "https://github.com/LiheYoung/Depth-Anything"
+size_mb = 390
+[model.pipeline]
+max_side = 518
+multiple_of = 14
+mean = [0.485, 0.456, 0.406]
+std = [0.229, 0.224, 0.225]
+normalize = "min_max"
+
+[[model]]
+id = "depth-anything-v1-large"
+name = "Depth Anything V1 Large"
+task = "depth"
+license = "Apache-2.0"
+commercial_use = true
+url = "https://huggingface.co/Xenova/depth-anything-large-hf/resolve/main/onnx/model.onnx"
+sha256 = "7927fe23eb9cf3f7d1b3e8b2af41ae2942a97bc88d4be1afc2ec4b84a89cca64"
+homepage = "https://github.com/LiheYoung/Depth-Anything"
+size_mb = 1340
+notes = "Highest quality V1 model; slow on CPU."
+[model.pipeline]
+max_side = 518
+multiple_of = 14
+mean = [0.485, 0.456, 0.406]
+std = [0.229, 0.224, 0.225]
+normalize = "min_max"
+
+[[model]]
+id = "depth-anything-3-small"
+name = "Depth Anything 3 Small"
+task = "depth"
+license = "Apache-2.0"
+commercial_use = true
+url = "https://huggingface.co/onnx-community/depth-anything-v3-small/resolve/main/onnx/model.onnx"
+sha256 = "396008798244a074297fd88e450433b1357fc687f534939375c804ded86e7b2a"
+homepage = "https://github.com/ByteDance-Seed/Depth-Anything-3"
+size_mb = 100
+notes = "Scene-geometry model: on flat, head-on textures it finds little relief, so Depth Anything V2 Small is preferred there. DA3 Small and Base are Apache-2.0; DA3 Large/Giant are CC-BY-NC-4.0 and excluded."
+files = [{ name = "model.onnx_data", url = "https://huggingface.co/onnx-community/depth-anything-v3-small/resolve/main/onnx/model.onnx_data", sha256 = "802bb24741e67f5bb2b369fc64d40afe11439cc895d676d658d65cfb75c9860f" }]
+[model.pipeline]
+leading_dims = 2
+max_side = 504
+multiple_of = 14
+mean = [0.485, 0.456, 0.406]
+std = [0.229, 0.224, 0.225]
+normalize = "min_max"
+invert = true
+
+[[model]]
+id = "midas-v21-small"
+name = "MiDaS v2.1 Small"
+task = "depth"
+license = "MIT"
+commercial_use = true
+url = "https://github.com/isl-org/MiDaS/releases/download/v2_1/model-small.onnx"
+sha256 = "2d8c6cb8f415229daf1eb041024208e2608c9f98e17c81cc7c6ecb449c56fd58"
+homepage = "https://github.com/isl-org/MiDaS"
+size_mb = 66
+notes = "Small, robust fallback at 256x256."
+[model.pipeline]
+size = [256, 256]
+mean = [0.485, 0.456, 0.406]
+std = [0.229, 0.224, 0.225]
+normalize = "min_max"
+
+[[model]]
+id = "dpt-hybrid-midas"
+name = "MiDaS v3 DPT-Hybrid"
+task = "depth"
+license = "Apache-2.0"
+commercial_use = true
+url = "https://huggingface.co/Xenova/dpt-hybrid-midas/resolve/main/onnx/model.onnx"
+sha256 = "2eca68239006c64af94bdfa68464f34d7627c3dca7bb02932636e616c55a39ff"
+homepage = "https://huggingface.co/Intel/dpt-hybrid-midas"
+size_mb = 490
+notes = "Weights from Intel/dpt-hybrid-midas (Apache-2.0); MiDaS code is MIT."
+[model.pipeline]
+size = [384, 384]
+mean = [0.5, 0.5, 0.5]
+std = [0.5, 0.5, 0.5]
+normalize = "min_max"
+
+[[model]]
+id = "moge-2-vits-normal"
+name = "MoGe-2 ViT-S (geometry + normals)"
+task = "depth"
+license = "MIT"
+commercial_use = true
+homepage = "https://github.com/microsoft/MoGe"
+export = "tools/model-export/export_moge.py"
+size_mb = 140
+notes = "Code and weights (Ruicheng/moge-2-vits-normal) are MIT. No published ONNX: export, then import. Outputs depth, normal and mask at a fixed 518x518. Coarser than Depth Anything V2 on flat textures."
+[model.pipeline]
+size = [518, 518]
+output_index = 0
+normalize = "min_max"
+invert = true
+
+# ---------------------------------------------------------------------------------------------
+# Upscaling
+# ---------------------------------------------------------------------------------------------
+
+[[model]]
+id = "swin2sr-realworld-x4"
+name = "Swin2SR real-world 4x"
+task = "upscale"
+default = true
+license = "Apache-2.0"
+commercial_use = true
+url = "https://huggingface.co/Xenova/swin2SR-realworld-sr-x4-64-bsrgan-psnr/resolve/main/onnx/model.onnx"
+sha256 = "f496dc73dcc01d778b1a12eb4c4038d6b27cd1c0b5bcd4258455ed6d7816c835"
+homepage = "https://github.com/mv-lab/swin2sr"
+size_mb = 67
+notes = "Weights from caidas/swin2SR-realworld-sr-x4-64-bsrgan-psnr (Apache-2.0)."
+[model.pipeline]
+multiple_of = 8
+normalize = "clamp"
+upscale = 4
+tile = { size = 128, overlap = 16 }
+
+[[model]]
+id = "swin2sr-classical-x2"
+name = "Swin2SR classical 2x"
+task = "upscale"
+license = "Apache-2.0"
+commercial_use = true
+url = "https://huggingface.co/Xenova/swin2SR-classical-sr-x2-64/resolve/main/onnx/model.onnx"
+sha256 = "6dde3fe2440543ccae7c40d175609f83c18aeaa3d8456745c4329ef97ae744bd"
+homepage = "https://github.com/mv-lab/swin2sr"
+size_mb = 55
+[model.pipeline]
+multiple_of = 8
+normalize = "clamp"
+upscale = 2
+tile = { size = 128, overlap = 16 }
+
+[[model]]
+id = "realesrgan-x4plus"
+name = "Real-ESRGAN x4plus"
+task = "upscale"
+license = "BSD-3-Clause"
+commercial_use = true
+homepage = "https://github.com/xinntao/Real-ESRGAN"
+export = "tools/model-export/export_realesrgan.py"
+size_mb = 67
+notes = "No official ONNX release: export from RealESRGAN_x4plus.pth, then import."
+[model.pipeline]
+normalize = "clamp"
+upscale = 4
+tile = { size = 192, overlap = 16 }
+
+# ---------------------------------------------------------------------------------------------
+# Inpainting (seam repair)
+# ---------------------------------------------------------------------------------------------
+
+[[model]]
+id = "lama"
+name = "LaMa inpainting"
+task = "inpaint"
+default = true
+license = "Apache-2.0"
+commercial_use = true
+url = "https://huggingface.co/Carve/LaMa-ONNX/resolve/main/lama_fp32.onnx"
+sha256 = "1faef5301d78db7dda502fe59966957ec4b79dd64e16f03ed96913c7a4eb68d6"
+homepage = "https://github.com/advimman/lama"
+size_mb = 208
+notes = "Fixed 512x512 input (image + mask)."
+
+# ---------------------------------------------------------------------------------------------
+# Reviewed and not bundled. `sigmaray models list --all` shows these with the reason.
+# ---------------------------------------------------------------------------------------------
+
+[[excluded]]
+id = "depth-anything-v2-base-large-giant"
+aliases = ["depth-anything-v2-base", "depth-anything-v2-large", "depth-anything-v2-giant"]
+name = "Depth Anything V2 Base / Large / Giant"
+license = "CC-BY-NC-4.0"
+reason = "Non-commercial weights."
+alternative = "depth-anything-v2-small, depth-anything-v1-large"
+
+[[excluded]]
+id = "depth-anything-3-large-giant"
+aliases = ["depth-anything-3-large", "depth-anything-3-giant", "da3-large", "da3-giant"]
+name = "Depth Anything 3 Large / Giant"
+license = "CC-BY-NC-4.0"
+reason = "Non-commercial weights (DA3 Small/Base, Metric-Large and Mono-Large are Apache-2.0)."
+alternative = "depth-anything-3-small"
+
+[[excluded]]
+id = "dsine"
+name = "DSINE surface normals"
+license = "Imperial College non-commercial licence"
+reason = "Licence allows only non-commercial, internal or academic research use."
+alternative = "moge-2-vits-normal, normal.from_height"
+
+[[excluded]]
+id = "depth-pro"
+name = "Apple Depth Pro"
+license = "Apple Machine Learning Research Model license"
+reason = "Weights are licensed for research only."
+
+[[excluded]]
+id = "marigold"
+aliases = ["marigold-depth", "marigold-normals", "lotus"]
+name = "Marigold depth / normals (and Lotus)"
+license = "OpenRAIL++ weights (code Apache-2.0)"
+reason = "Use-based restrictions and Stable Diffusion 2 heritage need legal review; heavy diffusion models."
+plugin_only = true
+
+[[excluded]]
+id = "deepbump"
+name = "DeepBump"
+license = "GPL-3.0"
+reason = "Copyleft; may only ship as a separately downloaded plugin."
+plugin_only = true
+
+[[excluded]]
+id = "unidepth-depthcrafter-rgbx-chord"
+aliases = ["unidepth", "depthcrafter", "rgb-x", "chord"]
+name = "UniDepth, DepthCrafter, RGB-X, Ubisoft CHORD"
+license = "Non-commercial"
+reason = "Non-commercial weights."
+
+[[allowed_not_integrated]]
+id = "metric3d-v2"
+name = "Metric3D v2 (depth + normals)"
+license = "BSD-2-Clause (code); onnx-community/metric3d-vit-small is tagged CC0-1.0"
+note = "Commercial use allowed; candidate for a metric-depth generator."
+
+[[allowed_not_integrated]]
+id = "zoedepth"
+name = "ZoeDepth"
+license = "MIT"
+note = "Metric depth; superseded by Depth Anything metric variants."
+
+[[allowed_not_integrated]]
+id = "sam2"
+name = "SAM 2 (hiera tiny)"
+license = "Apache-2.0"
+note = "Planned for metal/roughness region masks; ONNX at onnx-community/sam2-hiera-tiny-ONNX."

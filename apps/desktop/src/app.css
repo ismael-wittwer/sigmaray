@@ -1,0 +1,244 @@
+:root {
+  --font: "IBM Plex Sans", system-ui, sans-serif;
+  /* Type scale (px): 11 meta, 12 labels, 13 body, 15 titles, 20 and 28 for empty states. */
+  --fs-meta: 11px;
+  --fs-label: 12px;
+  --fs-body: 13px;
+  --fs-title: 15px;
+  --fs-lead: 20px;
+  --fs-hero: 28px;
+
+  --left: 288px;
+  --right: 320px;
+  --bar: 34px;
+  --top: 44px;
+
+  --radius-s: 4px;
+  --radius-m: 6px;
+  --ease: cubic-bezier(0.2, 0.7, 0.2, 1);
+
+  /* Channel colours are functional: they only mark R, G and B. */
+  --ch-r: #ef6f6f;
+  --ch-g: #5fcf8a;
+  --ch-b: #6f9dff;
+}
+
+[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #1b1d22;
+  --panel: #202329;
+  --raised: #282c33;
+  --hover: #2e333b;
+  --line: #31353d;
+  --line-strong: #3d424b;
+  --text: #e6e8ee;
+  --muted: #9aa1ae;
+  --faint: #6a717e;
+  /* The normal-map periwinkle: rgb(128, 128, 255), lifted slightly for contrast on graphite. */
+  --accent: #8c8cff;
+  --accent-hover: #a2a2ff;
+  --accent-soft: rgba(140, 140, 255, 0.14);
+  --accent-ink: #14142a;
+  --warn: #e3b25e;
+  --danger: #ef6b6b;
+  --ok: #6fcf97;
+  --stage-1: #2b2e36;
+  --stage-2: #16171b;
+  --checker-a: #2a2c31;
+  --checker-b: #23252a;
+  --shadow: 0 12px 40px rgba(0, 0, 0, 0.45);
+}
+
+[data-theme="light"] {
+  color-scheme: light;
+  --bg: #e9ecf1;
+  --panel: #f5f6f9;
+  --raised: #ffffff;
+  --hover: #eceef3;
+  --line: #d8dce4;
+  --line-strong: #c3c8d2;
+  --text: #1c2029;
+  --muted: #565d6b;
+  --faint: #8a909b;
+  --accent: #5656e8;
+  --accent-hover: #4444d6;
+  --accent-soft: rgba(86, 86, 232, 0.12);
+  --accent-ink: #ffffff;
+  --warn: #a66d07;
+  --danger: #c93636;
+  --ok: #1f8a50;
+  --stage-1: #e4e7ec;
+  --stage-2: #c7ccd5;
+  --checker-a: #e6e8ec;
+  --checker-b: #d9dce2;
+  --shadow: 0 12px 40px rgba(30, 35, 50, 0.18);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#app {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  font-family: var(--font);
+  font-size: var(--fs-body);
+  line-height: 1.45;
+  color: var(--text);
+  background: var(--bg);
+  -webkit-font-smoothing: antialiased;
+  overflow: hidden;
+  user-select: none;
+  font-variant-numeric: tabular-nums;
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+  color: inherit;
+}
+
+button {
+  cursor: pointer;
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+input[type="text"],
+input[type="password"],
+input[type="number"],
+select,
+textarea {
+  background: var(--raised);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-s);
+  padding: 4px 7px;
+  min-width: 0;
+  user-select: text;
+}
+
+input:hover,
+select:hover,
+textarea:hover {
+  border-color: var(--line-strong);
+}
+
+input:focus,
+select:focus,
+textarea:focus {
+  outline: none;
+  border-color: var(--accent);
+}
+
+textarea {
+  resize: vertical;
+}
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 11px;
+  border-radius: var(--radius-s);
+  border: 1px solid var(--line-strong);
+  background: var(--raised);
+  font-size: var(--fs-label);
+  font-weight: 500;
+  white-space: nowrap;
+  transition: background 120ms var(--ease), border-color 120ms var(--ease);
+}
+
+.btn:hover:not(:disabled) {
+  background: var(--hover);
+}
+
+.btn:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.btn.primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-ink);
+}
+
+.btn.primary:hover:not(:disabled) {
+  background: var(--accent-hover);
+  border-color: var(--accent-hover);
+}
+
+.btn.ghost {
+  background: transparent;
+  border-color: transparent;
+}
+
+.btn.ghost:hover:not(:disabled) {
+  background: var(--hover);
+}
+
+.btn.icon {
+  width: 28px;
+  padding: 0;
+}
+
+.btn.wide {
+  width: 100%;
+}
+
+.kbd {
+  font-size: var(--fs-meta);
+  color: var(--faint);
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  padding: 0 4px;
+  line-height: 16px;
+}
+
+.btn.primary .kbd {
+  color: inherit;
+  border-color: currentColor;
+  opacity: 0.55;
+}
+
+.muted {
+  color: var(--muted);
+}
+
+.faint {
+  color: var(--faint);
+}
+
+.scroll {
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--line-strong) transparent;
+}
+
+.section-title {
+  font-size: var(--fs-label);
+  font-weight: 600;
+  color: var(--muted);
+  margin: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0ms !important;
+    animation-duration: 0ms !important;
+  }
+}

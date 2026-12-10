@@ -1,0 +1,29 @@
+[package]
+name = "sigmaray-io"
+description = "Image and mesh I/O for Sigmaray"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+keywords.workspace = true
+categories.workspace = true
+
+[features]
+default = ["fbx", "dds"]
+fbx = ["dep:ufbx"]
+dds = ["dep:image_dds"]
+
+[dependencies]
+sigmaray-core.workspace = true
+image.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+glam.workspace = true
+tobj = "4"
+gltf = { version = "1.4", features = ["utils"] }
+ply-rs = "0.1.3"
+ufbx = { version = "0.11", optional = true }
+image_dds = { version = "0.7", optional = true, default-features = false, features = ["ddsfile", "image", "encode"] }
+
+[dev-dependencies]
+tempfile.workspace = true
