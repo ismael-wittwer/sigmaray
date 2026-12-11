@@ -112,16 +112,7 @@ pub struct MetallicParams {
 
 impl Default for MetallicParams {
     fn default() -> Self {
-        Self {
-            value_threshold: 0.75,
-            saturation_max: 0.25,
-            softness: 0.08,
-            constant: 0.0,
-            color_select: false,
-            select_color: "#C0C0C0".into(),
-            tolerance: 0.15,
-            invert: false,
-        }
+        Self { value_threshold: 0.75, saturation_max: 0.25, softness: 0.08, constant: 0.0, color_select: false, select_color: "#C0C0C0".into(), tolerance: 0.15, invert: false }
     }
 }
 
