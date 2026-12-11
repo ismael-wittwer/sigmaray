@@ -9,7 +9,7 @@ Generated from the live registry by `sigmaray docs ops`. Do not edit by hand.
 - **bake**: [`bake.mesh`](#bakemesh)
 - **seamless**: [`seamless.ai_inpaint`](#seamlessai_inpaint), [`seamless.check`](#seamlesscheck), [`seamless.cloud`](#seamlesscloud), [`seamless.histogram`](#seamlesshistogram), [`seamless.make`](#seamlessmake), [`seamless.offset_blend`](#seamlessoffset_blend), [`seamless.patchmatch`](#seamlesspatchmatch), [`seamless.quilt`](#seamlessquilt)
 - **ai**: [`ai.cloud_inpaint`](#aicloud_inpaint), [`ai.depth`](#aidepth), [`ai.inpaint`](#aiinpaint), [`ai.upscale`](#aiupscale)
-- **utility**: [`image.channel`](#imagechannel), [`image.color_correct`](#imagecolor_correct), [`image.histogram_match`](#imagehistogram_match), [`image.levels`](#imagelevels), [`image.resize`](#imageresize), [`image.upscale`](#imageupscale), [`pack.channels`](#packchannels)
+- **utility**: [`image.channel`](#imagechannel), [`image.color_correct`](#imagecolor_correct), [`image.crop`](#imagecrop), [`image.histogram_match`](#imagehistogram_match), [`image.levels`](#imagelevels), [`image.resize`](#imageresize), [`image.upscale`](#imageupscale), [`pack.channels`](#packchannels)
 - **composite**: [`pbr.from_color`](#pbrfrom_color)
 
 ## `ai.cloud_inpaint`
@@ -398,6 +398,32 @@ _preserves tiling_
 | `hue` | number [-0.5, 0.5] | `0.0` | Hue shift in turns (-0.5..0.5). |
 | `gamma` | number [0.1, 4.0] | `1.0` |  |
 
+## `image.crop`
+
+**Crop** · v1 · utility · aliases: `crop`
+
+Crops a region given as fractions of the image, so the same crop fits previews and images of any size. Optionally resamples the result, e.g. to a power-of-two size.
+
+| Port | Direction | Type | Kind | Description |
+|---|---|---|---|---|
+| `image` * | in | Image |  |  |
+| `image` * | out | Image |  |  |
+
+| Param | Type | Default | Description |
+|---|---|---|---|
+| `x` | number [0.0, 1.0] | `0.0` | Left edge as a fraction of the image width. |
+| `y` | number [0.0, 1.0] | `0.0` | Top edge as a fraction of the image height. |
+| `width` | number [0.0, 1.0] | `1.0` | Width as a fraction of the image width. |
+| `height` | number [0.0, 1.0] | `1.0` | Height as a fraction of the image height. |
+| `output_width` | integer | `0` | Resample the crop to this width (0 = keep the cropped size, or follow the aspect from the output height). |
+| `output_height` | integer | `0` | Resample the crop to this height (0 = keep the cropped size, or follow the aspect from the output width). |
+
+Centre square, resampled to 1024 px:
+
+```sh
+sigmaray crop photo.jpg --x 0.125 --width 0.75 --output-width 1024 --output-height 1024 -o out/
+```
+
 ## `image.histogram_match`
 
 **Histogram match** · v1 · utility
@@ -484,7 +510,7 @@ sigmaray upscale small.png --factor 4 --ai-model realesrgan-x4plus -o out/
 
 **Metallic from color** · v1 · material · aliases: `metallic`
 
-Metallic map from a constant, a bright/desaturated heuristic, or an external mask (e.g. a SAM 2 segmentation).
+Metallic map from a constant, a bright/desaturated heuristic, a picked base color with tolerance, or an external mask (e.g. a SAM 2 segmentation).
 
 _preserves tiling_
 
@@ -500,6 +526,10 @@ _preserves tiling_
 | `saturation_max` | number [0.0, 1.0] | `0.25` | Maximum saturation of bare metal (raise for gold/copper). |
 | `softness` | number [0.0, 0.5] | `0.08` | Width of the soft transition. |
 | `constant` | number [-1.0, 1.0] | `0.0` | Constant metallic value. Set to -1 to detect metal with the brightness/saturation heuristic. |
+| `color_select` | boolean | `false` | Base color pixels close to `select_color` become metal (overrides the constant and the heuristic). |
+| `select_color` | string | `"#C0C0C0"` | Color of the metal regions, as #RRGGBB. |
+| `tolerance` | number [0.0, 1.0] | `0.15` | Maximum RGB distance to `select_color` (0 = exact match, 1 = everything); `softness` widens the edge. |
+| `invert` | boolean | `false` | Swap metal and non-metal in the result. |
 
 ## `normal.blend`
 
@@ -614,7 +644,7 @@ sigmaray normal height.png --format directx --strength 2 -o out/
 
 **Pack channels** · v1 · utility · aliases: `pack`
 
-Packs grayscale maps into one texture using engine presets (Unreal ORM, glTF ORM, Godot ORM, Unity HDRP mask map, Unity URP metallic) or custom r/g/b/a inputs.
+Packs grayscale maps into one texture using engine presets (Unreal ORM, glTF ORM, Godot ORM, Unity HDRP mask map, Unity URP metallic), a custom channel layout or custom r/g/b/a inputs.
 
 _preserves tiling_
 
@@ -624,6 +654,9 @@ _preserves tiling_
 | `roughness` | in | Image | roughness |  |
 | `metallic` | in | Image | metallic |  |
 | `detail_mask` | in | Image | mask |  |
+| `height` | in | Image | height |  |
+| `cavity` | in | Image | cavity |  |
+| `curvature` | in | Image | curvature |  |
 | `r` | in | Image | generic |  |
 | `g` | in | Image | generic |  |
 | `b` | in | Image | generic |  |
@@ -637,6 +670,7 @@ _preserves tiling_
 | `default_ao` | number [0.0, 1.0] | `1.0` | Default AO when no AO input is given. |
 | `default_roughness` | number [0.0, 1.0] | `0.5` | Default roughness when no roughness input is given. |
 | `default_metallic` | number [0.0, 1.0] | `0.0` | Default metallic when no metallic input is given. |
+| `layout` | array | `[]` | With the custom preset: the R, G, B and A channels in order (1 to 4). Missing inputs fall back to the defaults above. |
 
 Unreal ORM:
 

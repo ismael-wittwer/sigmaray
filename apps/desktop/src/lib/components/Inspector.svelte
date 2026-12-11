@@ -1,7 +1,7 @@
 <script lang="ts">
   import { app } from "../store.svelte";
   import { fields, groupFields } from "../schema";
-  import { MAP_BY_ID, stepCli, TILING_ENGINES, type MapId } from "../material";
+  import { cropOutputSize, cropPixels, MAP_BY_ID, stepCli, TILING_ENGINES, type MapId } from "../material";
   import { cliCommand } from "../material";
   import Field from "./Field.svelte";
   import Icon from "./Icon.svelte";
@@ -89,6 +89,9 @@
     </div>
   {:else if target.kind === "source"}
     {@const s = app.material!.source}
+    {@const crop = app.material!.crop}
+    {@const px = crop ? cropPixels(s.width, s.height, crop) : null}
+    {@const out = crop && px ? cropOutputSize(crop, px) : null}
     <header>
       <h2>Source</h2>
     </header>
@@ -98,9 +101,19 @@
         <dt>Size</dt><dd>{s.width} × {s.height}</dd>
         <dt>Channels</dt><dd>{s.channels}</dd>
         <dt>Colour</dt><dd>{s.color_space === "srgb" ? "sRGB" : s.color_space}</dd>
+        <dt>Crop</dt>
+        <dd class="wrap" title={px ? `${px.w} × ${px.h} at ${px.x}, ${px.y}` : undefined}>
+          {#if px && out}{px.w} × {px.h}{#if out.width !== px.w || out.height !== px.h}, resampled to {out.width} × {out.height}{/if}{:else}<span class="muted">None</span>{/if}
+        </dd>
       </dl>
-      <p class="help">Every map is derived from this image. Select a map on the left to adjust how it's made.</p>
-      <button class="btn wide" onclick={() => app.openDialog("image")}><Icon name="open" /> Replace image</button>
+      <p class="help">Every map is derived from this image{crop ? ", after the crop" : ""}. Select a map on the left to adjust how it's made.</p>
+      <div class="actions">
+        <button class="btn wide" onclick={() => (app.cropOpen = true)}><Icon name="crop" /> {crop ? "Edit crop" : "Crop"}</button>
+        {#if crop}
+          <button class="btn wide ghost" onclick={() => app.setCrop(null)}><Icon name="x" /> Remove crop</button>
+        {/if}
+        <button class="btn wide" onclick={() => app.openDialog("image")}><Icon name="open" /> Replace image</button>
+      </div>
     </div>
   {:else if op}
     <header>
@@ -243,6 +256,12 @@
     font-size: var(--fs-label);
   }
 
+  .actions {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
   .facts dt {
     color: var(--muted);
   }
@@ -252,6 +271,10 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+
+  .facts dd.wrap {
+    white-space: normal;
   }
 
   .engines {

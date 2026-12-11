@@ -1,6 +1,6 @@
 <script lang="ts">
   import { app } from "../store.svelte";
-  import { MAPS, presetFile, resultKey, type MapId } from "../material";
+  import { cropOutputSize, cropPixels, MAPS, packedAway, presetFile, resultKey, type MapId } from "../material";
   import { thumbUrl } from "../api";
   import Icon from "./Icon.svelte";
 
@@ -9,8 +9,15 @@
   const busy = $derived(app.jobs.some((j) => j.tag === "preview" || j.tag === "refine"));
   const exporting = $derived(app.jobs.some((j) => j.tag === "export"));
   const enabledCount = $derived(doc ? MAPS.filter((m) => doc.maps[m.id].enabled).length : 0);
-  const packs = (id: MapId) => !!preset?.pack && doc?.maps.packed.enabled && ["ao", "roughness", "metallic"].includes(id);
-  const fullSet = $derived(doc ? MAPS.every((m) => !m.core || (m.id === "packed" && !preset?.pack) || packs(m.id) || doc.maps[m.id].enabled) : false);
+  const pack = $derived(app.packFor(preset));
+  const packs = (id: MapId) => !!pack && doc?.maps.packed.enabled && packedAway(pack).includes(id);
+  const fullSet = $derived(doc ? MAPS.every((m) => !m.core || (m.id === "packed" && !pack) || packs(m.id) || doc.maps[m.id].enabled) : false);
+
+  const cropSize = $derived(doc?.crop ? cropOutputSize(doc.crop, cropPixels(doc.source.width, doc.source.height, doc.crop)) : null);
+  const cropThumb = $derived.by(() => {
+    const r = doc?.crop ? app.results["crop.image"] : undefined;
+    return r && r.view.type === "image" ? thumbUrl(r.view.path) : null;
+  });
 
   function thumb(id: MapId): string | null {
     const r = app.results[resultKey(id)];
@@ -59,11 +66,12 @@
         onclick={() => app.select("source")}
         onkeydown={(e) => onKey(e, "source")}
       >
-        <img class="thumb" src={thumbUrl(`src/${doc.source.id}`)} alt="" />
+        <img class="thumb" src={cropThumb ?? thumbUrl(`src/${doc.source.id}`)} alt="" />
         <div class="text">
           <span class="label">{doc.source.name}</span>
-          <span class="meta">{doc.source.width} × {doc.source.height}</span>
+          <span class="meta">{doc.source.width} × {doc.source.height}{#if cropSize} → {cropSize.width} × {cropSize.height}{/if}</span>
         </div>
+        <button class="btn ghost icon crop-btn" class:active={!!doc.crop} onclick={(e) => { e.stopPropagation(); app.cropOpen = true; }} title={doc.crop ? "Edit the crop" : "Crop the source"} aria-label="Crop the source"><Icon name="crop" size={14} /></button>
       </div>
 
       <div
@@ -253,6 +261,15 @@
 
   .row.source {
     margin-bottom: 2px;
+  }
+
+  .crop-btn {
+    flex: none;
+    color: var(--muted);
+  }
+
+  .crop-btn.active {
+    color: var(--accent);
   }
 
   .thumb {

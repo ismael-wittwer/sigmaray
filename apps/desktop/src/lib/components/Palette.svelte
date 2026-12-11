@@ -48,6 +48,8 @@
     c.push({ id: "bake-high", title: "Choose the high-poly mesh", group: "Bake", run: () => void app.openDialog("mesh", "high") });
     if (mat) {
       c.push({ id: "full-set", title: "Generate full PBR set", group: "Material", run: () => app.generateAll() });
+      c.push({ id: "crop", title: app.material!.crop ? "Edit the source crop" : "Crop the source", group: "Material", hint: "Aspect locks, power-of-two sizes and snapping", run: () => (app.cropOpen = true) });
+      if (app.material!.crop) c.push({ id: "crop-remove", title: "Remove the source crop", group: "Material", run: () => app.setCrop(null) });
       c.push({ id: "tileable", title: app.material!.tiling.enabled ? "Stop making tileable" : "Make tileable", group: "Material", run: () => app.toggleStep("tiling") });
       if (app.cloudPending) c.push({ id: "cloud", title: "Run with cloud steps", group: "Material", run: () => void app.runCloud() });
       for (const m of MAPS) {
@@ -58,6 +60,8 @@
     }
     c.push({ id: "preset-new", title: "New export profile", group: "Presets", hint: "Naming, image format and normal convention", run: () => app.editPreset() });
     if (app.info) c.push({ id: "preset-edit", title: app.preset()?.builtin ? `Customize ${app.preset()?.name}` : `Edit ${app.preset()?.name}`, group: "Presets", run: () => app.editPreset(app.preset()?.id) });
+    c.push({ id: "pack-new", title: "New packing profile", group: "Presets", hint: "Which maps go into the R, G, B and A channels", run: () => app.editPackProfile() });
+    for (const p of app.packProfiles.filter((q) => !q.builtin)) c.push({ id: `pack-edit-${p.id}`, title: `Edit packing ${p.name}`, group: "Presets", run: () => app.editPackProfile(p.id) });
     for (const [mode, label, key] of [["2d", "2D", "1"], ["3d", "3D", "2"], ["tile", "Tile", "3"], ["compare", "Compare", "4"]] as const) {
       c.push({ id: `view-${mode}`, title: `${label} view`, group: "View", keys: key, run: () => (app.view.mode = mode) });
     }

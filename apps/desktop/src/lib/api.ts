@@ -1,6 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
-import type { AppInfo, EngineError, ExportPreset, JobDone, JobEvent, MeshInfo, ModelRow, ProviderRow, Recipe, SourceInfo, ValueView } from "./types";
+import type { AppInfo, EngineError, ExportPreset, JobDone, JobEvent, MeshInfo, ModelRow, PackProfile, ProviderRow, Recipe, SourceInfo, ValueView } from "./types";
 
 const windows = navigator.userAgent.includes("Windows");
 const mediaBase = windows ? "http://sigmaray.localhost" : "sigmaray://localhost";
@@ -45,6 +45,8 @@ export const api = {
   listFiles: (dir: string, extensions: string[]) => invoke<string[]>("list_files", { dir, extensions }),
   saveExportPreset: (preset: ExportPreset) => invoke<ExportPreset[]>("save_export_preset", { preset }),
   deleteExportPreset: (id: string) => invoke<ExportPreset[]>("delete_export_preset", { id }),
+  savePackProfile: (profile: PackProfile) => invoke<PackProfile[]>("save_pack_profile", { profile }),
+  deletePackProfile: (id: string) => invoke<PackProfile[]>("delete_pack_profile", { id }),
   models: () => invoke<{ dir: string; models: ModelRow[] }>("models"),
   installModel: (id: string) => invoke<void>("install_model", { id }),
   removeModel: (id: string) => invoke<void>("remove_model", { id }),

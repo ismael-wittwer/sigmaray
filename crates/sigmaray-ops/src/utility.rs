@@ -63,6 +63,100 @@ impl TypedGenerator for Resize {
 
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 #[serde(default)]
+pub struct CropParams {
+    /// Left edge as a fraction of the image width.
+    #[schemars(range(min = 0.0, max = 1.0), extend("x-ui" = {"group": "Region"}))]
+    pub x: f64,
+    /// Top edge as a fraction of the image height.
+    #[schemars(range(min = 0.0, max = 1.0), extend("x-ui" = {"group": "Region"}))]
+    pub y: f64,
+    /// Width as a fraction of the image width.
+    #[schemars(range(min = 0.0, max = 1.0), extend("x-ui" = {"group": "Region"}))]
+    pub width: f64,
+    /// Height as a fraction of the image height.
+    #[schemars(range(min = 0.0, max = 1.0), extend("x-ui" = {"group": "Region"}))]
+    pub height: f64,
+    /// Resample the crop to this width (0 = keep the cropped size, or follow the aspect from the output height).
+    #[schemars(extend("x-ui" = {"group": "Output"}))]
+    pub output_width: u32,
+    /// Resample the crop to this height (0 = keep the cropped size, or follow the aspect from the output width).
+    #[schemars(extend("x-ui" = {"group": "Output"}))]
+    pub output_height: u32,
+}
+
+impl Default for CropParams {
+    fn default() -> Self {
+        Self { x: 0.0, y: 0.0, width: 1.0, height: 1.0, output_width: 0, output_height: 0 }
+    }
+}
+
+/// The pixel rectangle `(x, y, width, height)` of a fractional crop, at least 1 px and inside the image.
+pub fn crop_rect(src: (u32, u32), p: &CropParams) -> (u32, u32, u32, u32) {
+    let axis = |size: u32, start: f64, len: f64| {
+        let s = size as f64;
+        let a = (start.clamp(0.0, 1.0) * s).round().min(s - 1.0);
+        let b = ((start + len).clamp(0.0, 1.0) * s).round().clamp(a + 1.0, s);
+        (a as u32, (b - a) as u32)
+    };
+    let (x, w) = axis(src.0, p.x, p.width);
+    let (y, h) = axis(src.1, p.y, p.height);
+    (x, y, w, h)
+}
+
+#[generator]
+#[derive(Default)]
+pub struct Crop;
+
+impl Crop {
+    fn crop(img: &Image, p: &CropParams, fit: Option<u32>) -> Result<Ports> {
+        if !(p.width > 0.0 && p.height > 0.0) {
+            return Err(Error::params("crop width and height must be greater than 0"));
+        }
+        let (x, y, w, h) = crop_rect(img.dims(), p);
+        let cropped = img.crop(x, y, w, h);
+        if p.output_width == 0 && p.output_height == 0 {
+            return Ok(Ports::single("image", cropped));
+        }
+        let (mut tw, mut th) = target_size((w, h), &ResizeParams { width: p.output_width, height: p.output_height, scale: 1.0, tileable: false });
+        if tw > 32768 || th > 32768 {
+            return Err(Error::params("output size exceeds 32768 px"));
+        }
+        if let Some(max) = fit
+            && tw.max(th) > max
+        {
+            let k = max as f64 / tw.max(th) as f64;
+            (tw, th) = (((tw as f64 * k).round() as u32).max(1), ((th as f64 * k).round() as u32).max(1));
+        }
+        Ok(Ports::single("image", imgproc::resize(&cropped, tw, th, Filter::Auto, Wrap::Clamp)))
+    }
+}
+
+impl TypedGenerator for Crop {
+    type Params = CropParams;
+
+    fn describe() -> GeneratorDescriptor {
+        GeneratorDescriptor::new("image.crop", 1, "Crop", Category::Utility)
+            .description("Crops a region given as fractions of the image, so the same crop fits previews and images of any size. Optionally resamples the result, e.g. to a power-of-two size.")
+            .alias("crop")
+            .input(PortSpec::image("image").required())
+            .output(PortSpec::image("image").required())
+            .example("Centre square, resampled to 1024 px", "sigmaray crop photo.jpg --x 0.125 --width 0.75 --output-width 1024 --output-height 1024 -o out/")
+    }
+
+    fn run_typed(&self, _ctx: &mut RunContext, inputs: &Ports, p: Self::Params) -> Result<Ports> {
+        Self::crop(inputs.image("image")?, &p, None)
+    }
+
+    /// Previews get downscaled inputs, so the resample stays at most the input's size.
+    fn preview_typed(&self, _ctx: &mut RunContext, inputs: &Ports, p: Self::Params) -> Result<Ports> {
+        let img = inputs.image("image")?;
+        let fit = img.width().max(img.height());
+        Self::crop(img, &p, Some(fit))
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+#[serde(default)]
 pub struct LevelsParams {
     #[schemars(range(min = 0.0, max = 1.0), extend("x-ui" = {"group": "Input"}))]
     pub in_black: f32,
@@ -299,5 +393,40 @@ impl TypedGenerator for ExtractChannel {
         let img = inputs.image("image")?;
         let out = if p.channel < 0 { img.luminance() } else { img.channel(p.channel as usize) };
         Ok(Ports::single("image", out.with_kind(p.kind)))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn crop(img: Image, params: serde_json::Value, preview: bool) -> Image {
+        let g = sigmaray_sdk::Typed::new(Crop);
+        let inputs = Ports::new().with("image", img);
+        let out = if preview { sigmaray_sdk::Generator::preview(&g, &mut RunContext::new(), inputs, params) } else { sigmaray_sdk::Generator::run(&g, &mut RunContext::new(), inputs, params) };
+        out.unwrap().image("image").unwrap().as_ref().clone()
+    }
+
+    #[test]
+    fn fractions_round_trip_to_exact_pixels() {
+        let (w, h) = (4000u32, 3000u32);
+        let p = CropParams { x: 640.0 / w as f64, y: 37.0 / h as f64, width: 2048.0 / w as f64, height: 1024.0 / h as f64, ..Default::default() };
+        assert_eq!(crop_rect((w, h), &p), (640, 37, 2048, 1024));
+        assert_eq!(crop_rect((w, h), &CropParams::default()), (0, 0, w, h));
+        let outside = CropParams { x: 0.9, y: 0.0, width: 0.5, height: 1e-9, ..Default::default() };
+        assert_eq!(crop_rect((10, 10), &outside), (9, 0, 1, 1));
+    }
+
+    #[test]
+    fn crops_and_resamples() {
+        let img = Image::from_fn_gray(8, 4, |x, y| (y * 8 + x) as f32 / 32.0);
+        let out = crop(img.clone(), serde_json::json!({ "x": 0.25, "y": 0.5, "width": 0.5, "height": 0.5 }), false);
+        assert_eq!(out.dims(), (4, 2));
+        assert_eq!(out.get(0, 0, 0), img.get(2, 2, 0));
+        let up = crop(img.clone(), serde_json::json!({ "width": 0.5, "output_width": 16 }), false);
+        assert_eq!(up.dims(), (16, 16));
+        let preview = crop(img, serde_json::json!({ "width": 0.5, "output_width": 16 }), true);
+        assert_eq!(preview.dims(), (8, 8));
+        assert!(sigmaray_sdk::Generator::run(&sigmaray_sdk::Typed::new(Crop), &mut RunContext::new(), Ports::new().with("image", Image::new(2, 2, 1)), serde_json::json!({ "width": 0.0 })).is_err());
     }
 }

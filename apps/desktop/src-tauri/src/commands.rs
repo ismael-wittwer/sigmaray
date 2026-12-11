@@ -58,6 +58,7 @@ pub async fn info(state: State<'_, Shared>) -> CmdResult<Json> {
     blocking(move || {
         let manifest = s.engine.manifest();
         let presets = sigmaray_api::load_export_presets();
+        let packs = sigmaray_api::load_pack_profiles();
         Ok(json!({
             "version": env!("CARGO_PKG_VERSION"),
             "gpu": s.engine.gpu_info(),
@@ -65,6 +66,9 @@ pub async fn info(state: State<'_, Shared>) -> CmdResult<Json> {
             "export_presets": presets.presets,
             "export_preset_errors": presets.errors.iter().map(|(file, e)| json!({ "file": file, "error": e })).collect::<Vec<_>>(),
             "export_presets_dir": sigmaray_api::user_presets_dir(),
+            "pack_profiles": packs.profiles,
+            "pack_profile_errors": packs.errors.iter().map(|(file, e)| json!({ "file": file, "error": e })).collect::<Vec<_>>(),
+            "pack_profiles_dir": sigmaray_api::user_pack_profiles_dir(),
             "map_kinds": manifest["map_kinds"],
             "plugin_errors": s.plugin_errors.iter().map(|(id, e)| json!({ "plugin": id, "error": e })).collect::<Vec<_>>(),
             "platform": std::env::consts::OS,
@@ -297,6 +301,19 @@ pub fn save_export_preset(preset: sigmaray_api::ExportPreset) -> CmdResult<Vec<s
 pub fn delete_export_preset(id: String) -> CmdResult<Vec<sigmaray_api::ExportPreset>> {
     sigmaray_api::delete_user_preset(&id)?;
     Ok(sigmaray_api::export_presets())
+}
+
+/// Save a custom packing profile and return the refreshed list.
+#[tauri::command]
+pub fn save_pack_profile(profile: sigmaray_api::PackProfile) -> CmdResult<Vec<sigmaray_api::PackProfile>> {
+    sigmaray_api::save_user_pack_profile(&profile)?;
+    Ok(sigmaray_api::pack_profiles())
+}
+
+#[tauri::command]
+pub fn delete_pack_profile(id: String) -> CmdResult<Vec<sigmaray_api::PackProfile>> {
+    sigmaray_api::delete_user_pack_profile(&id)?;
+    Ok(sigmaray_api::pack_profiles())
 }
 
 #[tauri::command]

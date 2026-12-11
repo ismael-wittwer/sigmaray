@@ -1,0 +1,10 @@
+{
+  "id": "unreal_orm",
+  "name": "ORM (Unreal)",
+  "description": "R = AO, G = roughness, B = metallic.",
+  "channels": [
+    { "source": "ao" },
+    { "source": "roughness" },
+    { "source": "metallic" }
+  ]
+}

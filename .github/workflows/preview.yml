@@ -1,0 +1,70 @@
+name: Preview
+
+# Push to main publishes a Windows setup exe on the "preview" prerelease.
+# The asset name does not change, so this URL always downloads the newest build:
+# https://github.com/ismael-wittwer/sigmaray/releases/download/preview/Sigmaray-windows-x64-setup.exe
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: preview-windows
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  windows:
+    name: Windows setup exe
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+      # NSIS only. DirectML and the ONNX DLLs come from tauri.windows.conf.json.
+      - name: Build the installer
+        working-directory: apps/desktop
+        run: npx tauri build --bundles nsis -- --locked
+      - name: Collect the setup exe
+        shell: bash
+        run: |
+          setup=$(find target/release/bundle/nsis -type f -name '*-setup.exe' | head -n 1)
+          if [ -z "$setup" ]; then
+            echo "::error::NSIS setup exe was not produced"
+            exit 1
+          fi
+          cp "$setup" Sigmaray-windows-x64-setup.exe
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Sigmaray-windows-x64-setup
+          path: Sigmaray-windows-x64-setup.exe
+          if-no-files-found: error
+      - name: Publish the preview release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          notes=$(mktemp)
+          subject=$(git log -1 --format=%s)
+          {
+            printf '%s\n\n' "$subject"
+            printf 'Commit: %s/%s/commit/%s\n\n' "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_SHA"
+            printf '%s\n\n' "Download Sigmaray-windows-x64-setup.exe and run it. This file is replaced on every push to main."
+            printf '%s\n' "Windows may show a SmartScreen warning because this build is not code-signed."
+          } > "$notes"
+          title="Sigmaray preview (${GITHUB_SHA:0:7})"
+          if gh release view preview >/dev/null 2>&1; then
+            gh release upload preview Sigmaray-windows-x64-setup.exe --clobber
+            gh release edit preview --prerelease --title "$title" --notes-file "$notes"
+          else
+            gh release create preview \
+              --target "$GITHUB_SHA" \
+              --prerelease \
+              --title "$title" \
+              --notes-file "$notes" \
+              Sigmaray-windows-x64-setup.exe
+          fi

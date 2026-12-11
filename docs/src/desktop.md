@@ -12,6 +12,13 @@ Drop a photo on the window (or Ctrl O). The left panel lists the maps Sigmaray d
 select one to adjust it in the inspector on the right. Previews update as you drag a slider: they
 run at preview size first, then refine to full resolution.
 
+- **Crop** (the crop button on the source, or Crop in its inspector) opens the crop dialog. Drag to
+  draw, move or resize the region; edges snap to the image bounds and centre (hold Ctrl to drag
+  freely). Lock the aspect ratio (original, 1:1, 2:1, 3:2, 4:3, 16:9 or custom, landscape or
+  portrait; Shift keeps the current shape), pick a power-of-two size, keep sides at powers of two
+  while dragging, and optionally resample the result to a power-of-two size. The crop is an
+  `image.crop` node at the start of the recipe, stored as fractions of the image, so batch runs crop
+  the same region of every image.
 - **Make tileable** runs one of the seamless engines before every other map. Algorithmic engines
   run locally in milliseconds; **Local AI** uses LaMa; **Cloud AI** uses your own API key and
   asks before it spends money. The verdict next to it is the seam score from `seamless.check`.
@@ -50,10 +57,39 @@ Built-in and custom profiles share one JSON format. Custom profiles are saved as
   suffix (its id when unset) and `{map}` the map id.
 - `format` is `png`, `tga`, `tiff`, `exr`, `jpg`, `webp`, `bmp` or `dds`; a map can override it, and
   `bit_depth` (`"8"`, `"16"` or `"32"`) is clamped to what the format supports.
-- `pack` is a `pack.channels` preset: `unreal_orm`, `gltf_orm`, `godot_orm`, `unity_hdrp_mask` or
-  `unity_urp_metallic`. When set, AO, roughness and metallic go into the packed texture and are
-  only written separately when their entry says `"export": true`.
+- `pack` is the id of a packing profile (see below), for example `unreal_orm`. When set, the maps it
+  packs go into the packed texture and are only written separately when their entry says
+  `"export": true` (height is always kept).
 - `export` turns a map on or off when the profile is picked; leave it out to keep your choice.
+
+### Packing profiles
+
+A packing profile says what goes into each channel of the packed texture. The built-ins are
+`unreal_orm`, `gltf_orm`, `godot_orm`, `unity_hdrp_mask` and `unity_urp_metallic`. In the export
+profile editor, the buttons next to **Packing** customize the selected layout or create a new
+one. Custom packing profiles are saved as `{id}.json` in the `pack-profiles` folder next to
+`export-profiles`:
+
+```json
+{
+  "id": "studio_mask",
+  "name": "Studio mask",
+  "description": "Metallic, AO, cavity and smoothness",
+  "channels": [
+    { "source": "metallic" },
+    { "source": "ao" },
+    { "source": "cavity" },
+    { "source": "roughness", "invert": true }
+  ]
+}
+```
+
+- `channels` lists R, G, B and optionally A (1 to 4 entries).
+- `source` is `ao`, `roughness`, `metallic`, `height`, `cavity`, `curvature`, `detail_mask` (white)
+  or `constant`, which writes `value` (0 to 1).
+- `invert` writes 1 − value, so inverted roughness is smoothness.
+- Custom profiles run as `pack.channels` with `preset: "custom"` and the channels as `layout`. A
+  packing profile can't be deleted while an export profile still uses it.
 - **Batch a folder…** applies the current material, with every setting, to each image in a
   folder and exports a full set per image. It is the same as `sigmaray batch` with the saved
   recipe.

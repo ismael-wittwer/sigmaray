@@ -76,6 +76,8 @@ fn main() {
             commands::list_files,
             commands::save_export_preset,
             commands::delete_export_preset,
+            commands::save_pack_profile,
+            commands::delete_pack_profile,
             commands::models,
             commands::install_model,
             commands::remove_model,

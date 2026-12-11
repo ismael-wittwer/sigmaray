@@ -10,6 +10,9 @@ use serde::{Deserialize, Serialize};
 use sigmaray_core::{BitDepth, Error, Result};
 use sigmaray_io::ImageFormat;
 
+use crate::pack_profiles::pack_profiles;
+use crate::profiles::{Profile, builtins, config_dir, delete_from, load_from, save_to, valid_id};
+
 /// Logical maps a profile can name.
 pub const PRESET_MAPS: [&str; 10] = ["albedo", "height", "normal", "ao", "roughness", "metallic", "displacement", "cavity", "curvature", "packed"];
 
@@ -92,11 +95,14 @@ impl ExportPreset {
 
     pub fn validate(&self) -> Result<()> {
         let bad = |msg: String| Err(Error::params(format!("export profile '{}': {msg}", self.id)));
-        if self.id.is_empty() || !self.id.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_' || c == '-') {
+        if !valid_id(&self.id) {
             return bad("the id may only use lower-case letters, digits, '_' and '-'".into());
         }
         if self.name.trim().is_empty() {
             return bad("the name is empty".into());
+        }
+        if self.pack.as_deref().is_some_and(|p| !valid_id(p)) {
+            return bad(format!("'{}' is not a packing profile id", self.pack.as_deref().unwrap_or_default()));
         }
         if !self.naming.contains("{suffix}") && !self.naming.contains("{map}") {
             return bad("the naming pattern needs {suffix} or {map}, or every map would get the same file name".into());
@@ -125,19 +131,12 @@ impl ExportPreset {
 
 /// Profiles that ship with Sigmaray.
 pub fn builtin_presets() -> Vec<ExportPreset> {
-    BUILTIN
-        .iter()
-        .map(|text| {
-            let mut p: ExportPreset = serde_json::from_str(text).expect("built-in export profiles are valid JSON");
-            p.builtin = true;
-            p
-        })
-        .collect()
+    builtins(&BUILTIN)
 }
 
 /// Where custom profiles are stored.
 pub fn user_presets_dir() -> PathBuf {
-    directories::ProjectDirs::from("dev", "sigmaray", "sigmaray").map(|d| d.config_dir().join("export-profiles")).unwrap_or_else(|| PathBuf::from(".sigmaray/export-profiles"))
+    config_dir("export-profiles")
 }
 
 #[derive(Debug, Clone, Default, Serialize)]
@@ -158,43 +157,22 @@ pub fn export_presets() -> Vec<ExportPreset> {
 }
 
 pub fn load_presets_from(dir: &Path) -> PresetReport {
-    let mut report = PresetReport { presets: builtin_presets(), errors: Vec::new() };
-    let Ok(entries) = std::fs::read_dir(dir) else { return report };
-    let mut files: Vec<PathBuf> = entries.filter_map(|e| e.ok().map(|e| e.path())).filter(|p| p.extension().is_some_and(|x| x == "json")).collect();
-    files.sort();
-    for file in files {
-        let loaded =
-            std::fs::read_to_string(&file).map_err(|e| e.to_string()).and_then(|text| serde_json::from_str::<ExportPreset>(&text).map_err(|e| e.to_string())).and_then(|p| {
-                p.validate().map_err(|e| e.to_string())?;
-                if report.presets.iter().any(|q| q.id == p.id) {
-                    return Err(format!("the id '{}' is already taken", p.id));
-                }
-                Ok(p)
-            });
-        match loaded {
-            Ok(p) => report.presets.push(p),
-            Err(e) => report.errors.push((file.display().to_string(), e)),
-        }
-    }
-    report
+    let (presets, errors) = load_from(builtin_presets(), dir);
+    PresetReport { presets, errors }
 }
 
 /// Write a custom profile to [`user_presets_dir`], replacing one with the same id.
 pub fn save_user_preset(preset: &ExportPreset) -> Result<PathBuf> {
+    if let Some(pack) = &preset.pack
+        && !pack_profiles().iter().any(|p| &p.id == pack)
+    {
+        return Err(Error::params(format!("export profile '{}': there is no packing profile '{pack}'", preset.id)));
+    }
     save_preset_to(&user_presets_dir(), preset)
 }
 
 pub fn save_preset_to(dir: &Path, preset: &ExportPreset) -> Result<PathBuf> {
-    preset.validate()?;
-    if builtin_presets().iter().any(|p| p.id == preset.id) {
-        return Err(Error::params(format!("'{}' is a built-in export profile; save a copy under another id", preset.id)));
-    }
-    std::fs::create_dir_all(dir)?;
-    let path = dir.join(format!("{}.json", preset.id));
-    let mut text = serde_json::to_string_pretty(&ExportPreset { builtin: false, ..preset.clone() }).map_err(Error::other)?;
-    text.push('\n');
-    std::fs::write(&path, text)?;
-    Ok(path)
+    save_to(&builtin_presets(), dir, preset)
 }
 
 pub fn delete_user_preset(id: &str) -> Result<()> {
@@ -202,15 +180,23 @@ pub fn delete_user_preset(id: &str) -> Result<()> {
 }
 
 pub fn delete_preset_from(dir: &Path, id: &str) -> Result<()> {
-    if builtin_presets().iter().any(|p| p.id == id) {
-        return Err(Error::params(format!("'{id}' is a built-in export profile and can't be deleted")));
+    delete_from(&builtin_presets(), dir, id)
+}
+
+impl Profile for ExportPreset {
+    const KIND: &'static str = "export profile";
+
+    fn id(&self) -> &str {
+        &self.id
     }
-    let path = dir.join(format!("{id}.json"));
-    if id.contains(['/', '\\', '.']) || !path.is_file() {
-        return Err(Error::NotFound(format!("export profile '{id}'")));
+
+    fn validate(&self) -> Result<()> {
+        ExportPreset::validate(self)
     }
-    std::fs::remove_file(path)?;
-    Ok(())
+
+    fn set_builtin(&mut self, builtin: bool) {
+        self.builtin = builtin;
+    }
 }
 
 #[cfg(test)]

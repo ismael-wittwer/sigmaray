@@ -85,6 +85,11 @@ mdbook serve docs
 and macOS; the GPU tests on lavapipe; and the docs build, which fails when the generated
 references are stale.
 
+Pushing to `main` runs `.github/workflows/preview.yml`, which builds the Windows NSIS installer
+and uploads `Sigmaray-windows-x64-setup.exe` to the `preview` prerelease. That asset is replaced
+on every push. Windows desktop builds enable DirectML and bundle the ONNX Runtime DLLs from
+`tauri.windows.conf.json`.
+
 Pushing a `v*` tag runs `.github/workflows/release.yml`, which creates a draft release with:
 
 - CLI archives for Linux (x86-64, ARM64), Windows (DirectML) and macOS (Apple silicon, Intel;

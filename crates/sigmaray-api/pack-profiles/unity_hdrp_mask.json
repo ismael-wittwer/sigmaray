@@ -1,0 +1,11 @@
+{
+  "id": "unity_hdrp_mask",
+  "name": "Mask map (Unity HDRP)",
+  "description": "R = metallic, G = AO, B = detail mask, A = smoothness.",
+  "channels": [
+    { "source": "metallic" },
+    { "source": "ao" },
+    { "source": "detail_mask" },
+    { "source": "roughness", "invert": true }
+  ]
+}

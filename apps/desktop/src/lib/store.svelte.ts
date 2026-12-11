@@ -4,9 +4,9 @@ import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import { api, dirname, errorMessage, extension, IMAGE_EXTENSIONS, MESH_EXTENSIONS, onJobDone, onJobEvent, onModelDone, onModelProgress, stem } from "./api";
 import { GraphStore } from "./graph.svelte";
 import { History } from "./history.svelte";
-import { applyPreset, buildRecipe, MAP_BY_ID, MAPS, newMaterial, resultKey, type MapId, type MaterialDoc } from "./material";
+import { applyPreset, buildRecipe, MAP_BY_ID, MAPS, newMaterial, packParams, resultKey, type CropParams, type MapId, type MaterialDoc } from "./material";
 import { changedParams } from "./schema";
-import type { AppInfo, EngineError, ExportPreset, ImageView, JobDone, JobEvent, MeshInfo, ModelRow, OpInfo, Params, ProviderRow, Recipe, ValueView } from "./types";
+import type { AppInfo, EngineError, ExportPreset, ImageView, JobDone, JobEvent, MeshInfo, ModelRow, OpInfo, PackProfile, Params, ProviderRow, Recipe, ValueView } from "./types";
 
 export type Workspace = "material" | "bake" | "graph" | "models";
 export type ViewMode = "2d" | "3d" | "tile" | "compare";
@@ -123,6 +123,9 @@ export class Store {
   logOpen = $state(false);
   /** The export profile being edited; `original` is null for a new profile. */
   presetDraft = $state<{ draft: ExportPreset; original: string | null } | null>(null);
+  cropOpen = $state(false);
+  /** The packing profile being edited; it opens over the export profile editor when started from there. */
+  packDraft = $state<{ draft: PackProfile; original: string | null } | null>(null);
 
   models = $state<ModelRow[]>([]);
   modelsDir = $state("");
@@ -177,6 +180,7 @@ export class Store {
       this.addLog("info", `Sigmaray ${info.version}, ${info.ops.length} ops, ${gpu}`);
       for (const e of info.plugin_errors) this.addLog("warn", `Plugin ${e.plugin}: ${e.error}`);
       for (const e of info.export_preset_errors ?? []) this.addLog("warn", `Export profile ${e.file}: ${e.error}`);
+      for (const e of info.pack_profile_errors ?? []) this.addLog("warn", `Packing profile ${e.file}: ${e.error}`);
       void this.refreshModels();
       if (info.open?.length) await this.openPaths(info.open);
     } catch (e) {
@@ -252,6 +256,82 @@ export class Store {
       this.toast("info", `Deleted the export profile ${p.name}`);
     } catch (e) {
       this.showError(e, "Couldn't delete the export profile");
+    }
+  }
+
+  get packProfiles(): PackProfile[] {
+    return this.info?.pack_profiles ?? [];
+  }
+
+  packProfile(id: string | undefined): PackProfile | undefined {
+    return id ? this.packProfiles.find((p) => p.id === id) : undefined;
+  }
+
+  packFor(preset: ExportPreset | undefined): PackProfile | undefined {
+    return this.packProfile(preset?.pack);
+  }
+
+  /** Open the packing editor. Built-in profiles open as a copy, since they can't be changed. */
+  editPackProfile(id?: string) {
+    const base = this.packProfile(id);
+    if (base && !base.builtin) {
+      this.packDraft = { draft: $state.snapshot(base) as PackProfile, original: base.id };
+      return;
+    }
+    const channels = base
+      ? ($state.snapshot(base.channels) as PackProfile["channels"])
+      : (["ao", "roughness", "metallic"] as const).map((source) => ({ source, invert: false, value: 0 }));
+    const draft: PackProfile = { id: "", name: base ? `${base.name} (custom)` : "New packing", description: base?.description ?? "", channels, builtin: false };
+    this.packDraft = { draft, original: null };
+  }
+
+  async savePackProfile(): Promise<boolean> {
+    const d = this.packDraft;
+    if (!d) return false;
+    const p = d.draft;
+    if (!d.original) {
+      const base = p.name.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "") || "packing";
+      let id = base;
+      for (let i = 2; this.packProfiles.some((q) => q.id === id); i++) id = `${base}_${i}`;
+      p.id = id;
+    }
+    for (const c of p.channels) {
+      if (c.source === "constant") c.invert = false;
+      else c.value = 0;
+    }
+    try {
+      const list = await api.savePackProfile(p);
+      if (this.info) this.info.pack_profiles = list;
+      this.packDraft = null;
+      this.toast("ok", `Saved the packing profile ${p.name}`);
+      if (this.presetDraft) this.presetDraft.draft.pack = p.id;
+      const doc = this.material;
+      const saved = this.packProfile(p.id);
+      if (doc && saved && this.preset()?.pack === p.id) {
+        Object.assign(doc.maps.packed.params, packParams(saved));
+        this.commit(`packing ${p.name}`);
+        this.schedulePreview();
+      }
+      return true;
+    } catch (e) {
+      this.showError(e, "Couldn't save the packing profile");
+      return false;
+    }
+  }
+
+  async deletePackProfile(id: string) {
+    const p = this.packProfile(id);
+    if (!p || p.builtin) return;
+    const yes = await ask(`Delete the packing profile ${p.name}? This removes its JSON file.`, { title: "Delete packing profile", kind: "warning", okLabel: "Delete", cancelLabel: "Keep" });
+    if (!yes) return;
+    try {
+      const list = await api.deletePackProfile(id);
+      if (this.info) this.info.pack_profiles = list;
+      this.packDraft = null;
+      if (this.presetDraft?.draft.pack === id) delete this.presetDraft.draft.pack;
+      this.toast("info", `Deleted the packing profile ${p.name}`);
+    } catch (e) {
+      this.showError(e, "Couldn't delete the packing profile");
     }
   }
 
@@ -375,7 +455,7 @@ export class Store {
     try {
       const src = await api.openImage(path);
       const preset = this.preset(this.preferredPreset)!;
-      this.material = newMaterial(src, this.ops, preset);
+      this.material = newMaterial(src, this.ops, preset, this.packFor(preset));
       this.results = {};
       this.seamScore = null;
       this.view.compare = null;
@@ -426,7 +506,7 @@ export class Store {
       const recipe = await api.parseRecipe(text, extension(path) === "json");
       const color = recipe.inputs.color;
       const colorPath = typeof color === "string" ? color : color?.path;
-      const known = recipe.nodes.every((n) => n.id === "tiling" || n.id === "check" || n.id in MAP_BY_ID);
+      const known = recipe.nodes.every((n) => n.id === "tiling" || n.id === "check" || (n.id === "crop" && n.op.split("@")[0] === "image.crop") || n.id in MAP_BY_ID);
       if (!colorPath || !known || this.workspace === "graph") {
         this.graph.load(recipe, path);
         this.setWorkspace("graph");
@@ -442,7 +522,8 @@ export class Store {
       doc.seed = recipe.settings?.seed ?? 0;
       for (const m of MAPS) doc.maps[m.id].enabled = false;
       for (const n of recipe.nodes) {
-        if (n.id === "tiling") {
+        if (n.id === "crop") doc.crop = { ...(this.op("image.crop")?.defaults ?? {}), ...n.params } as unknown as CropParams;
+        else if (n.id === "tiling") {
           const op = n.op.split("@")[0];
           doc.tiling = { enabled: true, op, params: { ...(this.op(op)?.defaults ?? {}), ...n.params } };
         }
@@ -483,6 +564,18 @@ export class Store {
     this.schedulePreview();
   }
 
+  /** Crop the source before every other step; null uses the whole image. */
+  setCrop(crop: CropParams | null) {
+    const doc = this.material;
+    if (!doc) return;
+    if (JSON.stringify(doc.crop ?? null) === JSON.stringify(crop)) return;
+    doc.crop = crop;
+    this.results = {};
+    this.seamScore = null;
+    this.commit(crop ? "crop the source" : "remove the crop");
+    this.schedulePreview(0);
+  }
+
   select(id: MapId | "source" | "tiling") {
     this.selected = id;
     const key = id === "source" ? null : id === "tiling" ? "tiling.image" : resultKey(id);
@@ -505,7 +598,7 @@ export class Store {
     const opId = target === "tiling" ? doc.tiling.op : MAP_BY_ID[target].op;
     const step = target === "tiling" ? doc.tiling : doc.maps[target];
     step.params = structuredClone(this.op(opId)?.defaults ?? {});
-    if (target === "normal" || target === "packed") applyPreset(doc, this.preset()!);
+    if (target === "normal" || target === "packed") applyPreset(doc, this.preset()!, this.packFor(this.preset()));
     this.commit(`reset ${target}`);
     this.schedulePreview();
   }
@@ -530,7 +623,7 @@ export class Store {
     this.preferredPreset = id;
     this.savePrefs();
     if (!doc) return;
-    applyPreset(doc, p);
+    applyPreset(doc, p, this.packFor(p));
     this.commit(`preset ${p.name}`);
     this.schedulePreview();
   }
@@ -539,7 +632,7 @@ export class Store {
     const doc = this.material;
     if (!doc) return;
     for (const m of MAPS) if (m.core) doc.maps[m.id].enabled = true;
-    applyPreset(doc, this.preset()!);
+    applyPreset(doc, this.preset()!, this.packFor(this.preset()));
     this.commit("generate full PBR set");
     this.schedulePreview(0);
   }
@@ -852,6 +945,8 @@ export class Store {
     if (this.selected === "tiling" || this.selected === "source") {
       const r = this.results["tiling.image"];
       if (doc.tiling.enabled && r) return { ...r, key: "tiling.image", label: "Tileable source" };
+      const c = this.results["crop.image"];
+      if (doc.crop && c) return { ...c, key: "crop.image", label: "Cropped source" };
       return null;
     }
     const key = resultKey(this.selected);

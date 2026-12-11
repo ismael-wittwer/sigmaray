@@ -124,7 +124,7 @@
       return;
     }
     if (!doc) return;
-    const src = doc.tiling.enabled ? result("tiling.image") : undefined;
+    const src = doc.tiling.enabled ? result("tiling.image") : doc.crop ? result("crop.image") : undefined;
     const disp = img(result("displacement.displacement")) ?? img(result("height.height"));
     r.setMaterial({
       albedo: slot(result("albedo.albedo")) ?? slot(src) ?? { url: mediaUrl(`src/${doc.source.id}`), srgb: true },

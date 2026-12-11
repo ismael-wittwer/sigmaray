@@ -15,6 +15,8 @@
   import JobBar from "./lib/components/JobBar.svelte";
   import Palette from "./lib/components/Palette.svelte";
   import ExportProfileDialog from "./lib/components/ExportProfileDialog.svelte";
+  import PackProfileDialog from "./lib/components/PackProfileDialog.svelte";
+  import CropDialog from "./lib/components/CropDialog.svelte";
   import Toasts from "./lib/components/Toasts.svelte";
   import Icon from "./lib/components/Icon.svelte";
 
@@ -153,6 +155,8 @@
 
 <Palette />
 <ExportProfileDialog />
+<PackProfileDialog />
+<CropDialog />
 <Toasts />
 
 <style>

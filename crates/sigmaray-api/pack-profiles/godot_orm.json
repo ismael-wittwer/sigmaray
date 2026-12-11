@@ -1,0 +1,10 @@
+{
+  "id": "godot_orm",
+  "name": "ORM (Godot)",
+  "description": "R = AO, G = roughness, B = metallic.",
+  "channels": [
+    { "source": "ao" },
+    { "source": "roughness" },
+    { "source": "metallic" }
+  ]
+}

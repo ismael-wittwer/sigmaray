@@ -1,0 +1,10 @@
+{
+  "id": "gltf_orm",
+  "name": "ORM (glTF)",
+  "description": "R = occlusion, G = roughness, B = metallic.",
+  "channels": [
+    { "source": "ao" },
+    { "source": "roughness" },
+    { "source": "metallic" }
+  ]
+}

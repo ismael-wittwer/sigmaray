@@ -1,0 +1,11 @@
+{
+  "id": "unity_urp_metallic",
+  "name": "Metallic (Unity URP)",
+  "description": "RGB = metallic, A = smoothness.",
+  "channels": [
+    { "source": "metallic" },
+    { "source": "metallic" },
+    { "source": "metallic" },
+    { "source": "roughness", "invert": true }
+  ]
+}

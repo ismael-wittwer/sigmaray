@@ -3335,6 +3335,249 @@
         }
       }
     },
+    "/v1/ops/image.crop/run": {
+      "post": {
+        "summary": "Crop",
+        "description": "Crops a region given as fractions of the image, so the same crop fits previews and images of any size. Optionally resamples the result, e.g. to a power-of-two size.\n\nExample (Centre square, resampled to 1024 px): `sigmaray crop photo.jpg --x 0.125 --width 0.75 --output-width 1024 --output-height 1024 -o out/`",
+        "operationId": "run_image_crop",
+        "tags": [
+          "utility"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "inputs"
+                ],
+                "properties": {
+                  "inputs": {
+                    "type": "object",
+                    "properties": {
+                      "image": {
+                        "type": "string",
+                        "description": "Image file path"
+                      }
+                    },
+                    "required": [
+                      "image"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "params": {
+                    "title": "CropParams",
+                    "type": "object",
+                    "properties": {
+                      "x": {
+                        "description": "Left edge as a fraction of the image width.",
+                        "type": "number",
+                        "format": "double",
+                        "minimum": 0.0,
+                        "maximum": 1.0,
+                        "default": 0.0,
+                        "x-ui": {
+                          "group": "Region"
+                        }
+                      },
+                      "y": {
+                        "description": "Top edge as a fraction of the image height.",
+                        "type": "number",
+                        "format": "double",
+                        "minimum": 0.0,
+                        "maximum": 1.0,
+                        "default": 0.0,
+                        "x-ui": {
+                          "group": "Region"
+                        }
+                      },
+                      "width": {
+                        "description": "Width as a fraction of the image width.",
+                        "type": "number",
+                        "format": "double",
+                        "minimum": 0.0,
+                        "maximum": 1.0,
+                        "default": 1.0,
+                        "x-ui": {
+                          "group": "Region"
+                        }
+                      },
+                      "height": {
+                        "description": "Height as a fraction of the image height.",
+                        "type": "number",
+                        "format": "double",
+                        "minimum": 0.0,
+                        "maximum": 1.0,
+                        "default": 1.0,
+                        "x-ui": {
+                          "group": "Region"
+                        }
+                      },
+                      "output_width": {
+                        "description": "Resample the crop to this width (0 = keep the cropped size, or follow the aspect from the output height).",
+                        "type": "integer",
+                        "format": "uint32",
+                        "minimum": 0,
+                        "default": 0,
+                        "x-ui": {
+                          "group": "Output"
+                        }
+                      },
+                      "output_height": {
+                        "description": "Resample the crop to this height (0 = keep the cropped size, or follow the aspect from the output width).",
+                        "type": "integer",
+                        "format": "uint32",
+                        "minimum": 0,
+                        "default": 0,
+                        "x-ui": {
+                          "group": "Output"
+                        }
+                      }
+                    }
+                  },
+                  "output_dir": {
+                    "type": "string",
+                    "description": "Directory for written files (default: next to the first input)"
+                  },
+                  "outputs": {
+                    "type": "array",
+                    "items": {
+                      "enum": [
+                        "image"
+                      ]
+                    },
+                    "description": "Output ports to write (default: all image outputs)"
+                  },
+                  "template": {
+                    "type": "string",
+                    "description": "File name template with {name}, {port}, {kind}, {ext}"
+                  },
+                  "format": {
+                    "type": "string",
+                    "description": "File extension override: png, jpg, tif, exr, tga, webp, dds"
+                  },
+                  "bit_depth": {
+                    "enum": [
+                      "8",
+                      "16",
+                      "32"
+                    ]
+                  },
+                  "name": {
+                    "type": "string"
+                  },
+                  "seed": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "dry_run": {
+                    "type": "boolean",
+                    "default": false,
+                    "description": "Validate and plan only"
+                  },
+                  "overwrite": {
+                    "enum": [
+                      "error",
+                      "replace",
+                      "skip"
+                    ],
+                    "default": "error"
+                  },
+                  "async": {
+                    "type": "boolean",
+                    "default": false,
+                    "description": "Return a job id immediately instead of waiting"
+                  },
+                  "preview_size": {
+                    "type": "integer",
+                    "description": "Fast preview at this size; nothing is written"
+                  },
+                  "return_images": {
+                    "type": "boolean",
+                    "default": false,
+                    "description": "Include base64 PNG thumbnails of outputs"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Run summary (or `{job}` when async)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RunSummary"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid params or input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or wrong bearer token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Output exists",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Op failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Model, plugin or provider unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/ops/image.histogram_match/run": {
       "post": {
         "summary": "Histogram match",
@@ -4173,7 +4416,7 @@
     "/v1/ops/metallic.from_color/run": {
       "post": {
         "summary": "Metallic from color",
-        "description": "Metallic map from a constant, a bright/desaturated heuristic, or an external mask (e.g. a SAM 2 segmentation).",
+        "description": "Metallic map from a constant, a bright/desaturated heuristic, a picked base color with tolerance, or an external mask (e.g. a SAM 2 segmentation).",
         "operationId": "run_metallic_from_color",
         "tags": [
           "material"
@@ -4241,6 +4484,39 @@
                         "minimum": -1.0,
                         "maximum": 1.0,
                         "default": 0.0
+                      },
+                      "color_select": {
+                        "description": "Base color pixels close to `select_color` become metal (overrides the constant and the heuristic).",
+                        "type": "boolean",
+                        "default": false,
+                        "x-ui": {
+                          "group": "Color selection"
+                        }
+                      },
+                      "select_color": {
+                        "description": "Color of the metal regions, as #RRGGBB.",
+                        "type": "string",
+                        "default": "#C0C0C0",
+                        "x-ui": {
+                          "widget": "color",
+                          "group": "Color selection"
+                        }
+                      },
+                      "tolerance": {
+                        "description": "Maximum RGB distance to `select_color` (0 = exact match, 1 = everything); `softness` widens the edge.",
+                        "type": "number",
+                        "format": "float",
+                        "minimum": 0.0,
+                        "maximum": 1.0,
+                        "default": 0.15,
+                        "x-ui": {
+                          "group": "Color selection"
+                        }
+                      },
+                      "invert": {
+                        "description": "Swap metal and non-metal in the result.",
+                        "type": "boolean",
+                        "default": false
                       }
                     }
                   },
@@ -5272,7 +5548,7 @@
     "/v1/ops/pack.channels/run": {
       "post": {
         "summary": "Pack channels",
-        "description": "Packs grayscale maps into one texture using engine presets (Unreal ORM, glTF ORM, Godot ORM, Unity HDRP mask map, Unity URP metallic) or custom r/g/b/a inputs.\n\nExample (Unreal ORM): `sigmaray pack --ao ao.png --roughness r.png --metallic m.png --preset unreal_orm -o out/`",
+        "description": "Packs grayscale maps into one texture using engine presets (Unreal ORM, glTF ORM, Godot ORM, Unity HDRP mask map, Unity URP metallic), a custom channel layout or custom r/g/b/a inputs.\n\nExample (Unreal ORM): `sigmaray pack --ao ao.png --roughness r.png --metallic m.png --preset unreal_orm -o out/`",
         "operationId": "run_pack_channels",
         "tags": [
           "utility"
@@ -5304,6 +5580,18 @@
                       "detail_mask": {
                         "type": "string",
                         "description": "Image file path (mask)"
+                      },
+                      "height": {
+                        "type": "string",
+                        "description": "Image file path (height)"
+                      },
+                      "cavity": {
+                        "type": "string",
+                        "description": "Image file path (cavity)"
+                      },
+                      "curvature": {
+                        "type": "string",
+                        "description": "Image file path (curvature)"
                       },
                       "r": {
                         "type": "string",
@@ -5357,7 +5645,7 @@
                             "const": "unity_urp_metallic"
                           },
                           {
-                            "description": "Use the r/g/b/a inputs directly.",
+                            "description": "Follow `layout`, or use the r/g/b/a inputs directly when it is empty.",
                             "type": "string",
                             "const": "custom"
                           }
@@ -5395,6 +5683,56 @@
                         "minimum": 0.0,
                         "maximum": 1.0,
                         "default": 0.0
+                      },
+                      "layout": {
+                        "description": "With the custom preset: the R, G, B and A channels in order (1 to 4). Missing inputs fall back to the defaults above.",
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "source": {
+                              "description": "Where one channel of a custom layout takes its value from.",
+                              "oneOf": [
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "ao",
+                                    "roughness",
+                                    "metallic",
+                                    "detail_mask",
+                                    "height",
+                                    "cavity",
+                                    "curvature"
+                                  ]
+                                },
+                                {
+                                  "description": "The channel's `value`.",
+                                  "type": "string",
+                                  "const": "constant"
+                                }
+                              ],
+                              "default": "constant"
+                            },
+                            "invert": {
+                              "description": "Write 1 - value, e.g. smoothness from roughness.",
+                              "type": "boolean",
+                              "default": false
+                            },
+                            "value": {
+                              "description": "The value of a constant channel.",
+                              "type": "number",
+                              "format": "float",
+                              "minimum": 0.0,
+                              "maximum": 1.0,
+                              "default": 0.0
+                            }
+                          }
+                        },
+                        "default": [],
+                        "x-ui": {
+                          "widget": "json",
+                          "group": "Advanced"
+                        }
                       }
                     }
                   },
@@ -5690,7 +6028,7 @@
                                 "const": "unity_urp_metallic"
                               },
                               {
-                                "description": "Use the r/g/b/a inputs directly.",
+                                "description": "Follow `layout`, or use the r/g/b/a inputs directly when it is empty.",
                                 "type": "string",
                                 "const": "custom"
                               }

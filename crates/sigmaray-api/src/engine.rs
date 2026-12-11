@@ -290,6 +290,7 @@ impl Engine {
             "models": self.services.models().list_models(),
             "providers": self.services.providers().list_providers(),
             "export_presets": crate::presets::export_presets(),
+            "pack_profiles": crate::pack_profiles::pack_profiles(),
         })
     }
 }

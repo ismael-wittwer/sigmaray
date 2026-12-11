@@ -71,6 +71,26 @@ export interface ExportPreset {
   builtin: boolean;
 }
 
+export type PackSource = "ao" | "roughness" | "metallic" | "detail_mask" | "height" | "cavity" | "curvature" | "constant";
+
+/** One channel of a packed texture; the same shape as a `pack.channels` layout entry. */
+export interface PackChannel {
+  source: PackSource;
+  /** Write 1 - value, e.g. smoothness from roughness. */
+  invert: boolean;
+  /** The value of a constant channel. */
+  value: number;
+}
+
+/** A packing profile: what goes into R, G, B and optionally A. Built-in ids match the `pack.channels` presets. */
+export interface PackProfile {
+  id: string;
+  name: string;
+  description: string;
+  channels: PackChannel[];
+  builtin: boolean;
+}
+
 export interface GpuInfo {
   name: string;
   backend: string;
@@ -85,6 +105,9 @@ export interface AppInfo {
   export_presets: ExportPreset[];
   export_preset_errors: { file: string; error: string }[];
   export_presets_dir: string;
+  pack_profiles: PackProfile[];
+  pack_profile_errors: { file: string; error: string }[];
+  pack_profiles_dir: string;
   plugin_errors: { plugin: string; error: string }[];
   platform: string;
   preview_size: number;

@@ -1,11 +1,12 @@
 <script lang="ts">
   import { app } from "../store.svelte";
-  import { IMAGE_FORMATS, MAPS, PACK_LAYOUTS, PACKED_SOURCES, presetFile, type MapId } from "../material";
+  import { describeChannels, IMAGE_FORMATS, MAPS, pickedState, presetFile, type MapId } from "../material";
   import type { BitDepth, ImageFormat, PresetMap } from "../types";
   import Icon from "./Icon.svelte";
 
   const d = $derived(app.presetDraft);
   const p = $derived(d?.draft);
+  const pack = $derived(app.packProfile(p?.pack));
   const sample = $derived(app.material?.name ?? "material");
   const maps = $derived(MAPS.filter((m) => m.id !== "packed" || !!p?.pack));
 
@@ -17,7 +18,7 @@
     return new Set([...seen].filter(([, n]) => n > 1).map(([f]) => f));
   });
   const namingOk = $derived(!!p && (p.naming.includes("{suffix}") || p.naming.includes("{map}")));
-  const canSave = $derived(!!p && !!p.name.trim() && namingOk && clashes.size === 0);
+  const canSave = $derived(!!p && !!p.name.trim() && namingOk && clashes.size === 0 && (!p.pack || !!pack));
 
   function entry(id: MapId): PresetMap {
     return (p!.maps[id] ??= {});
@@ -54,12 +55,12 @@
   }
 
   function pickHint(id: MapId): string {
-    if (PACKED_SOURCES.includes(id)) return p?.pack ? "Off (in the packed map)" : "On";
-    return "Keep";
+    const state = p ? pickedState({ ...p, maps: {} }, pack, id) : undefined;
+    return state === undefined ? "Keep" : state ? "On" : "Off (in the packed map)";
   }
 
   function onKey(e: KeyboardEvent) {
-    if (!d) return;
+    if (!d || app.packDraft) return;
     if (e.key === "Escape") {
       e.preventDefault();
       app.presetDraft = null;
@@ -98,12 +99,33 @@
         </div>
 
         <label for="ep-pack">Packing</label>
-        <select id="ep-pack" value={p.pack ?? ""} onchange={(e) => { const v = e.currentTarget.value; if (v) p.pack = v; else delete p.pack; }}>
-          <option value="">None, separate maps</option>
-          {#each PACK_LAYOUTS as l (l.id)}
-            <option value={l.id} title={l.hint}>{l.label}</option>
-          {/each}
-        </select>
+        <div class="stack">
+          <div class="pack-row">
+            <select id="ep-pack" value={p.pack ?? ""} onchange={(e) => { const v = e.currentTarget.value; if (v) p.pack = v; else delete p.pack; }}>
+              <option value="">None, separate maps</option>
+              <optgroup label="Built-in">
+                {#each app.packProfiles.filter((l) => l.builtin) as l (l.id)}
+                  <option value={l.id} title={describeChannels(l.channels)}>{l.name}</option>
+                {/each}
+              </optgroup>
+              {#if app.packProfiles.some((l) => !l.builtin)}
+                <optgroup label="Custom">
+                  {#each app.packProfiles.filter((l) => !l.builtin) as l (l.id)}
+                    <option value={l.id} title={describeChannels(l.channels)}>{l.name}</option>
+                  {/each}
+                </optgroup>
+              {/if}
+              {#if p.pack && !pack}<option value={p.pack}>{p.pack} (missing)</option>{/if}
+            </select>
+            <button class="btn ghost icon" onclick={() => app.editPackProfile(pack?.id)} disabled={!pack} title={pack?.builtin ? "Customize a copy of this packing" : "Edit this packing"} aria-label="Edit packing profile"><Icon name="edit" size={14} /></button>
+            <button class="btn ghost icon" onclick={() => app.editPackProfile()} title="New packing profile" aria-label="New packing profile"><Icon name="plus" size={14} /></button>
+          </div>
+          {#if pack}
+            <span class="faint small">{describeChannels(pack.channels)}</span>
+          {:else if p.pack}
+            <span class="err small">There is no packing profile '{p.pack}'.</span>
+          {/if}
+        </div>
 
         <label for="ep-naming">File names</label>
         <div class="stack">
@@ -256,6 +278,17 @@
 
   .small {
     font-size: var(--fs-meta);
+  }
+
+  .pack-row {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+  }
+
+  .pack-row select {
+    flex: 1;
+    min-width: 0;
   }
 
   .mono {

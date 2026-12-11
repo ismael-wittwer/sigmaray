@@ -13,6 +13,11 @@ publish = false
 name = "sigmaray-desktop"
 path = "src/main.rs"
 
+[features]
+# ONNX Runtime execution provider for local AI (CPU is always available).
+# Windows builds enable this from tauri.windows.conf.json.
+directml = ["sigmaray-ai/directml"]
+
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
 

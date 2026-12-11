@@ -11,6 +11,10 @@ Download the installer for your system from the
 | macOS (Apple silicon or Intel) | `Sigmaray_<version>_aarch64.dmg` or `Sigmaray_<version>_x64.dmg` |
 | Linux | `Sigmaray_<version>_amd64.AppImage`, `.deb` or `.rpm` |
 
+Pushes to `main` publish a Windows preview at a fixed address:
+[Sigmaray-windows-x64-setup.exe](https://github.com/ismael-wittwer/sigmaray/releases/download/preview/Sigmaray-windows-x64-setup.exe).
+That link always serves the newest build. The table above is the versioned installers from a published `v*` release.
+
 The app uses the GPU through Vulkan, Metal or DirectX 12 and falls back to the CPU when none is
 available. On Windows it needs the WebView2 runtime, which Windows 11 already includes; the
 installer adds it on Windows 10 when missing.
