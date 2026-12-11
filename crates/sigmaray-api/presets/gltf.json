@@ -1,0 +1,14 @@
+{
+  "id": "gltf",
+  "name": "glTF / three.js",
+  "description": "OpenGL normals and an occlusion/roughness/metallic texture as glTF 2.0 expects.",
+  "normal_format": "opengl",
+  "pack": "gltf_orm",
+  "naming": "{name}_{suffix}",
+  "format": "png",
+  "maps": {
+    "albedo": { "suffix": "baseColor" },
+    "normal": { "suffix": "normal" },
+    "packed": { "suffix": "occlusionRoughnessMetallic" }
+  }
+}

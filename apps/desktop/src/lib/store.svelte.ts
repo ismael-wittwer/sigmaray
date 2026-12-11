@@ -121,6 +121,8 @@ export class Store {
   status = $state<{ text: string; kind: "idle" | "busy" | "ok" | "error" }>({ text: "Starting the engine", kind: "busy" });
   paletteOpen = $state(false);
   logOpen = $state(false);
+  /** The export profile being edited; `original` is null for a new profile. */
+  presetDraft = $state<{ draft: ExportPreset; original: string | null } | null>(null);
 
   models = $state<ModelRow[]>([]);
   modelsDir = $state("");
@@ -174,6 +176,7 @@ export class Store {
       this.status = { text: "Ready", kind: "idle" };
       this.addLog("info", `Sigmaray ${info.version}, ${info.ops.length} ops, ${gpu}`);
       for (const e of info.plugin_errors) this.addLog("warn", `Plugin ${e.plugin}: ${e.error}`);
+      for (const e of info.export_preset_errors ?? []) this.addLog("warn", `Export profile ${e.file}: ${e.error}`);
       void this.refreshModels();
       if (info.open?.length) await this.openPaths(info.open);
     } catch (e) {
@@ -194,6 +197,62 @@ export class Store {
 
   preset(id?: string): ExportPreset | undefined {
     return this.presets.find((p) => p.id === (id ?? this.material?.preset ?? this.preferredPreset)) ?? this.presets[0];
+  }
+
+  /** Open the profile editor. Built-in profiles open as a copy, since they can't be changed. */
+  editPreset(id?: string) {
+    const base = id ? this.preset(id) : undefined;
+    if (base && !base.builtin) {
+      this.presetDraft = { draft: $state.snapshot(base) as ExportPreset, original: base.id };
+      return;
+    }
+    const copy = $state.snapshot(base ?? this.preset("separate")!) as ExportPreset;
+    const draft = { ...copy, id: "", name: base ? `${base.name} (custom)` : "New profile", description: base ? copy.description : "", builtin: false };
+    this.presetDraft = { draft, original: null };
+  }
+
+  async savePreset(): Promise<boolean> {
+    const d = this.presetDraft;
+    if (!d) return false;
+    const p = d.draft;
+    if (!d.original) {
+      const base = p.name.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "") || "profile";
+      let id = base;
+      for (let i = 2; this.presets.some((q) => q.id === id); i++) id = `${base}_${i}`;
+      p.id = id;
+    }
+    for (const [map, entry] of Object.entries(p.maps)) {
+      if (!entry) continue;
+      if (!entry.suffix?.trim()) delete entry.suffix;
+      if (!Object.keys(entry).length) delete p.maps[map];
+    }
+    try {
+      const list = await api.saveExportPreset(p);
+      if (this.info) this.info.export_presets = list;
+      this.presetDraft = null;
+      this.toast("ok", `Saved the export profile ${p.name}`);
+      if (!d.original || this.preset()?.id === p.id) this.setPreset(p.id);
+      return true;
+    } catch (e) {
+      this.showError(e, "Couldn't save the export profile");
+      return false;
+    }
+  }
+
+  async deletePreset(id: string) {
+    const p = this.preset(id);
+    if (!p || p.builtin) return;
+    const yes = await ask(`Delete the export profile ${p.name}? This removes its JSON file.`, { title: "Delete export profile", kind: "warning", okLabel: "Delete", cancelLabel: "Keep" });
+    if (!yes) return;
+    try {
+      const list = await api.deleteExportPreset(id);
+      if (this.info) this.info.export_presets = list;
+      this.presetDraft = null;
+      if (this.preferredPreset === id || this.material?.preset === id) this.setPreset("separate");
+      this.toast("info", `Deleted the export profile ${p.name}`);
+    } catch (e) {
+      this.showError(e, "Couldn't delete the export profile");
+    }
   }
 
   toast(kind: Toast["kind"], text: string, action?: Toast["action"]) {

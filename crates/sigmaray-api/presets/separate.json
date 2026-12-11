@@ -1,0 +1,9 @@
+{
+  "id": "separate",
+  "name": "Separate maps",
+  "description": "Every enabled map as its own PNG, OpenGL normals.",
+  "normal_format": "opengl",
+  "naming": "{name}_{suffix}",
+  "format": "png",
+  "maps": {}
+}

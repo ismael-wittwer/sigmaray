@@ -1,0 +1,15 @@
+{
+  "id": "godot",
+  "name": "Godot",
+  "description": "OpenGL normals and an ORM texture for ORMMaterial3D.",
+  "normal_format": "opengl",
+  "pack": "godot_orm",
+  "naming": "{name}_{suffix}",
+  "format": "png",
+  "maps": {
+    "albedo": { "suffix": "albedo" },
+    "normal": { "suffix": "normal" },
+    "packed": { "suffix": "orm" },
+    "height": { "suffix": "height", "bit_depth": "16" }
+  }
+}

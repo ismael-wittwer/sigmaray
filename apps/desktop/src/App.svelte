@@ -14,6 +14,7 @@
   import ModelsView from "./lib/components/ModelsView.svelte";
   import JobBar from "./lib/components/JobBar.svelte";
   import Palette from "./lib/components/Palette.svelte";
+  import ExportProfileDialog from "./lib/components/ExportProfileDialog.svelte";
   import Toasts from "./lib/components/Toasts.svelte";
   import Icon from "./lib/components/Icon.svelte";
 
@@ -151,6 +152,7 @@
 {/if}
 
 <Palette />
+<ExportProfileDialog />
 <Toasts />
 
 <style>

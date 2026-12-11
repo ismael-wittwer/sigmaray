@@ -1,0 +1,16 @@
+{
+  "id": "unity_urp",
+  "name": "Unity URP",
+  "description": "OpenGL normals, a metallic/smoothness texture and a separate occlusion map.",
+  "normal_format": "opengl",
+  "pack": "unity_urp_metallic",
+  "naming": "{name}_{suffix}",
+  "format": "png",
+  "maps": {
+    "albedo": { "suffix": "BaseMap" },
+    "normal": { "suffix": "Normal" },
+    "packed": { "suffix": "MetallicSmoothness" },
+    "ao": { "suffix": "Occlusion", "export": true },
+    "height": { "suffix": "Height", "bit_depth": "16" }
+  }
+}

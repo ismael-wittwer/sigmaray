@@ -1,6 +1,6 @@
 import { stem } from "./api";
 import { changedParams } from "./schema";
-import type { ExportPreset, OpInfo, Params, Recipe, RecipeNode, RecipeOutput, SourceInfo } from "./types";
+import type { BitDepth, ExportPreset, ImageFormat, OpInfo, Params, Recipe, RecipeNode, RecipeOutput, SourceInfo } from "./types";
 
 export type MapId = "albedo" | "height" | "normal" | "ao" | "roughness" | "metallic" | "displacement" | "cavity" | "curvature" | "packed";
 
@@ -66,19 +66,51 @@ export function newMaterial(source: SourceInfo, ops: Map<string, OpInfo>, preset
   return doc;
 }
 
-/** The preset decides the normal convention and the packing layout. */
+export const PACKED_SOURCES: MapId[] = ["ao", "roughness", "metallic"];
+
+/** `pack.channels` presets an export profile can use. */
+export const PACK_LAYOUTS = [
+  { id: "unreal_orm", label: "ORM (Unreal)", hint: "R = AO, G = roughness, B = metallic" },
+  { id: "gltf_orm", label: "ORM (glTF)", hint: "R = occlusion, G = roughness, B = metallic" },
+  { id: "godot_orm", label: "ORM (Godot)", hint: "R = AO, G = roughness, B = metallic" },
+  { id: "unity_hdrp_mask", label: "Mask map (Unity HDRP)", hint: "R = metallic, G = AO, B = detail, A = smoothness" },
+  { id: "unity_urp_metallic", label: "Metallic (Unity URP)", hint: "RGB = metallic, A = smoothness" },
+];
+
+export const IMAGE_FORMATS: { id: ImageFormat; label: string; depths: BitDepth[] }[] = [
+  { id: "png", label: "PNG", depths: ["8", "16"] },
+  { id: "tga", label: "TGA", depths: ["8"] },
+  { id: "tiff", label: "TIFF", depths: ["8", "16"] },
+  { id: "exr", label: "OpenEXR", depths: ["32"] },
+  { id: "jpg", label: "JPEG", depths: ["8"] },
+  { id: "webp", label: "WebP", depths: ["8"] },
+  { id: "bmp", label: "BMP", depths: ["8"] },
+  { id: "dds", label: "DDS", depths: ["8"] },
+];
+
+/** Extension written for each format (matches the engine's `ImageFormat::extension`). */
+export const FORMAT_EXT: Record<ImageFormat, string> = { png: "png", jpg: "jpg", tiff: "tif", exr: "exr", tga: "tga", bmp: "bmp", webp: "webp", dds: "dds" };
+
+/** The output path template and bit depth for one map; `{name}` is left for the engine. */
+export function presetFile(preset: ExportPreset | undefined, map: MapId): { path: string; bit_depth?: BitDepth } {
+  if (!preset) return { path: `{name}_${map}.png` };
+  const entry = preset.maps[map];
+  const stemPart = preset.naming.replaceAll("{suffix}", entry?.suffix || map).replaceAll("{map}", map);
+  return { path: `${stemPart}.${FORMAT_EXT[entry?.format ?? preset.format]}`, bit_depth: entry?.bit_depth };
+}
+
+/** The preset decides the normal convention, the packing layout and which maps start on. */
 export function applyPreset(doc: MaterialDoc, preset: ExportPreset) {
   doc.preset = preset.id;
   doc.maps.normal.params.format = preset.normal_format;
-  const packedSources: MapId[] = ["ao", "roughness", "metallic"];
-  if (preset.pack) {
-    doc.maps.packed.params.preset = preset.pack;
-    doc.maps.packed.enabled = true;
-    // Packed maps still run for the pack; they're only exported on their own if the preset lists them.
-    for (const m of packedSources) doc.maps[m].enabled = preset.files.some((f) => f.map === m);
-  } else {
-    doc.maps.packed.enabled = false;
-    for (const m of packedSources) doc.maps[m].enabled = true;
+  doc.maps.packed.enabled = !!preset.pack;
+  if (preset.pack) doc.maps.packed.params.preset = preset.pack;
+  for (const m of MAPS) {
+    if (m.id === "packed") continue;
+    const want = preset.maps[m.id]?.export;
+    // Packed sources still run for the pack; they're only exported on their own if the preset asks.
+    if (want !== undefined) doc.maps[m.id].enabled = want;
+    else if (PACKED_SOURCES.includes(m.id)) doc.maps[m.id].enabled = !preset.pack;
   }
 }
 
@@ -144,12 +176,8 @@ export function buildRecipe(doc: MaterialDoc, o: BuildOptions): Recipe {
   if (o.outputs) {
     for (const m of MAPS) {
       if (!doc.maps[m.id].enabled) continue;
-      const file = o.preset?.files.find((f) => f.map === m.id);
-      outputs.push({
-        from: resultKey(m.id),
-        path: file ? file.path : `{name}_${m.id}.png`,
-        ...(file?.bit_depth ? { bit_depth: String(file.bit_depth) } : {}),
-      });
+      const file = presetFile(o.preset, m.id);
+      outputs.push({ from: resultKey(m.id), path: file.path, ...(file.bit_depth ? { bit_depth: file.bit_depth } : {}) });
     }
   }
   return {
@@ -183,7 +211,7 @@ export function cliCommand(op: OpInfo, inputs: Record<string, string>, params: P
 }
 
 export function stepCli(doc: MaterialDoc, id: MapId | "tiling", ops: Map<string, OpInfo>, preset?: ExportPreset): string {
-  const fileFor = (m: MapId) => preset?.files.find((f) => f.map === m)?.path.replace("{name}", doc.name) ?? `${doc.name}_${m}.png`;
+  const fileFor = (m: MapId) => presetFile(preset, m).path.replaceAll("{name}", doc.name);
   if (id === "tiling") return cliCommand(ops.get(doc.tiling.op)!, { image: doc.source.path }, doc.tiling.params);
   const def = MAP_BY_ID[id];
   const op = ops.get(def.op)!;

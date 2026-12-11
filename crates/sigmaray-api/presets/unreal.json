@@ -1,0 +1,16 @@
+{
+  "id": "unreal",
+  "name": "Unreal Engine",
+  "description": "DirectX normals and an occlusion/roughness/metallic texture, named with the T_ prefix.",
+  "normal_format": "directx",
+  "pack": "unreal_orm",
+  "naming": "T_{name}_{suffix}",
+  "format": "png",
+  "maps": {
+    "albedo": { "suffix": "BC" },
+    "normal": { "suffix": "N" },
+    "packed": { "suffix": "ORM" },
+    "height": { "suffix": "H", "bit_depth": "16" },
+    "displacement": { "suffix": "D", "bit_depth": "16" }
+  }
+}

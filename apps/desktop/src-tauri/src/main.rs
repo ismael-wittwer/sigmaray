@@ -74,6 +74,8 @@ fn main() {
             commands::write_text,
             commands::read_text,
             commands::list_files,
+            commands::save_export_preset,
+            commands::delete_export_preset,
             commands::models,
             commands::install_model,
             commands::remove_model,

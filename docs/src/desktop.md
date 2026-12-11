@@ -16,9 +16,44 @@ run at preview size first, then refine to full resolution.
   run locally in milliseconds; **Local AI** uses LaMa; **Cloud AI** uses your own API key and
   asks before it spends money. The verdict next to it is the seam score from `seamless.check`.
 - **Full PBR set** turns on every map.
-- **Export for** picks a preset (Unreal Engine, Unity HDRP, Unity URP, Godot, glTF / three.js,
-  Blender, or separate maps). Presets set the normal map convention, the channel packing (for example ORM) and the
-  file names.
+- **Export for** picks an export profile (Unreal Engine, Unity HDRP, Unity URP, Godot, glTF / three.js,
+  Blender, separate maps, or your own). A profile sets the normal map convention (OpenGL or DirectX), the
+  channel packing (for example ORM), the image format and bit depth, and the file names.
+  The pencil button edits a custom profile or customizes a copy of a built-in one; **+** starts a new one.
+
+### Export profiles
+
+Built-in and custom profiles share one JSON format. Custom profiles are saved as `{id}.json` in the
+`export-profiles` folder of the Sigmaray config directory (on Windows
+`%APPDATA%\sigmaray\sigmaray\config\export-profiles`), so you can also write or share them by hand:
+
+```json
+{
+  "id": "studio",
+  "name": "Studio",
+  "description": "TGA textures with DirectX normals",
+  "normal_format": "directx",
+  "pack": "unreal_orm",
+  "naming": "T_{name}_{suffix}",
+  "format": "tga",
+  "maps": {
+    "albedo": { "suffix": "D" },
+    "normal": { "suffix": "N" },
+    "packed": { "suffix": "ORM" },
+    "height": { "suffix": "H", "format": "png", "bit_depth": "16" },
+    "ao": { "suffix": "AO", "export": true }
+  }
+}
+```
+
+- `naming` is the file name without extension: `{name}` is the material name, `{suffix}` the map's
+  suffix (its id when unset) and `{map}` the map id.
+- `format` is `png`, `tga`, `tiff`, `exr`, `jpg`, `webp`, `bmp` or `dds`; a map can override it, and
+  `bit_depth` (`"8"`, `"16"` or `"32"`) is clamped to what the format supports.
+- `pack` is a `pack.channels` preset: `unreal_orm`, `gltf_orm`, `godot_orm`, `unity_hdrp_mask` or
+  `unity_urp_metallic`. When set, AO, roughness and metallic go into the packed texture and are
+  only written separately when their entry says `"export": true`.
+- `export` turns a map on or off when the profile is picked; leave it out to keep your choice.
 - **Batch a folder…** applies the current material, with every setting, to each image in a
   folder and exports a full set per image. It is the same as `sigmaray batch` with the saved
   recipe.

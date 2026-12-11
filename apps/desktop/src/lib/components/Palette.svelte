@@ -56,6 +56,8 @@
       }
       for (const p of app.presets) c.push({ id: `preset-${p.id}`, title: `Export for ${p.name}`, group: "Presets", hint: p.description, run: () => app.setPreset(p.id) });
     }
+    c.push({ id: "preset-new", title: "New export profile", group: "Presets", hint: "Naming, image format and normal convention", run: () => app.editPreset() });
+    if (app.info) c.push({ id: "preset-edit", title: app.preset()?.builtin ? `Customize ${app.preset()?.name}` : `Edit ${app.preset()?.name}`, group: "Presets", run: () => app.editPreset(app.preset()?.id) });
     for (const [mode, label, key] of [["2d", "2D", "1"], ["3d", "3D", "2"], ["tile", "Tile", "3"], ["compare", "Compare", "4"]] as const) {
       c.push({ id: `view-${mode}`, title: `${label} view`, group: "View", keys: key, run: () => (app.view.mode = mode) });
     }

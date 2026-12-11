@@ -18,7 +18,9 @@ pub use docs::ops_markdown;
 pub use engine::{Engine, EngineConfig, OpRequest};
 pub use jobs::{JobInfo, JobStatus};
 pub use openapi::openapi;
-pub use presets::{ExportPreset, PresetFile, export_presets};
+pub use presets::{
+    ExportPreset, NormalFormat, PresetMap, PresetReport, builtin_presets, delete_user_preset, export_presets, load_export_presets, save_user_preset, user_presets_dir,
+};
 pub use summary::{ExitCode, error_json, exit_code, summarize, value_summary};
 
 pub use sigmaray_graph as graph;

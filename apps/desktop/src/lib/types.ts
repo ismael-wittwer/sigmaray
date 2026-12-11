@@ -46,19 +46,29 @@ export interface OpInfo {
   defaults: Params;
 }
 
-export interface PresetFile {
-  map: string;
-  path: string;
-  bit_depth?: number;
+export type ImageFormat = "png" | "jpg" | "tiff" | "exr" | "tga" | "bmp" | "webp" | "dds";
+export type BitDepth = "8" | "16" | "32";
+
+export interface PresetMap {
+  suffix?: string;
+  format?: ImageFormat;
+  bit_depth?: BitDepth;
+  /** Turn the map on or off when the profile is picked. */
+  export?: boolean;
 }
 
+/** An export profile, stored as JSON. Built-in ones ship with the engine; custom ones live in `export_presets_dir`. */
 export interface ExportPreset {
   id: string;
   name: string;
   description: string;
   normal_format: "opengl" | "directx";
   pack?: string;
-  files: PresetFile[];
+  /** File name without extension: `{name}`, `{suffix}` and `{map}` are replaced. */
+  naming: string;
+  format: ImageFormat;
+  maps: Partial<Record<string, PresetMap>>;
+  builtin: boolean;
 }
 
 export interface GpuInfo {
@@ -73,6 +83,8 @@ export interface AppInfo {
   gpu: GpuInfo | null;
   ops: OpInfo[];
   export_presets: ExportPreset[];
+  export_preset_errors: { file: string; error: string }[];
+  export_presets_dir: string;
   plugin_errors: { plugin: string; error: string }[];
   platform: string;
   preview_size: number;

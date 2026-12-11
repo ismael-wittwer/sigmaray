@@ -57,11 +57,14 @@ pub async fn info(state: State<'_, Shared>) -> CmdResult<Json> {
     let s = state.inner().clone();
     blocking(move || {
         let manifest = s.engine.manifest();
+        let presets = sigmaray_api::load_export_presets();
         Ok(json!({
             "version": env!("CARGO_PKG_VERSION"),
             "gpu": s.engine.gpu_info(),
             "ops": manifest["ops"],
-            "export_presets": manifest["export_presets"],
+            "export_presets": presets.presets,
+            "export_preset_errors": presets.errors.iter().map(|(file, e)| json!({ "file": file, "error": e })).collect::<Vec<_>>(),
+            "export_presets_dir": sigmaray_api::user_presets_dir(),
             "map_kinds": manifest["map_kinds"],
             "plugin_errors": s.plugin_errors.iter().map(|(id, e)| json!({ "plugin": id, "error": e })).collect::<Vec<_>>(),
             "platform": std::env::consts::OS,
@@ -281,6 +284,19 @@ pub fn list_files(dir: String, extensions: Vec<String>) -> CmdResult<Vec<String>
         .collect();
     files.sort();
     Ok(files)
+}
+
+/// Save a custom export profile and return the refreshed list.
+#[tauri::command]
+pub fn save_export_preset(preset: sigmaray_api::ExportPreset) -> CmdResult<Vec<sigmaray_api::ExportPreset>> {
+    sigmaray_api::save_user_preset(&preset)?;
+    Ok(sigmaray_api::export_presets())
+}
+
+#[tauri::command]
+pub fn delete_export_preset(id: String) -> CmdResult<Vec<sigmaray_api::ExportPreset>> {
+    sigmaray_api::delete_user_preset(&id)?;
+    Ok(sigmaray_api::export_presets())
 }
 
 #[tauri::command]

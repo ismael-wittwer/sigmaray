@@ -1,6 +1,6 @@
 <script lang="ts">
   import { app } from "../store.svelte";
-  import { MAPS, resultKey, type MapId } from "../material";
+  import { MAPS, presetFile, resultKey, type MapId } from "../material";
   import { thumbUrl } from "../api";
   import Icon from "./Icon.svelte";
 
@@ -23,8 +23,7 @@
   }
 
   function fileName(id: MapId): string {
-    const f = preset?.files.find((x) => x.map === id);
-    return (f?.path ?? `{name}_${id}.png`).replace("{name}", doc?.name ?? "material");
+    return presetFile(preset, id).path.replaceAll("{name}", doc?.name ?? "material");
   }
 
   function scoreLabel(s: number): string {
@@ -131,14 +130,25 @@
     </div>
 
     <div class="export">
-      <label class="preset">
-        <span class="section-title">Export for</span>
-        <select value={preset?.id} onchange={(e) => app.setPreset(e.currentTarget.value)}>
-          {#each app.presets as p (p.id)}
-            <option value={p.id}>{p.name}</option>
-          {/each}
+      <div class="preset">
+        <span class="section-title" id="export-for">Export for</span>
+        <select value={preset?.id} aria-labelledby="export-for" onchange={(e) => app.setPreset(e.currentTarget.value)}>
+          <optgroup label="Built-in">
+            {#each app.presets.filter((p) => p.builtin) as p (p.id)}
+              <option value={p.id}>{p.name}</option>
+            {/each}
+          </optgroup>
+          {#if app.presets.some((p) => !p.builtin)}
+            <optgroup label="Custom">
+              {#each app.presets.filter((p) => !p.builtin) as p (p.id)}
+                <option value={p.id}>{p.name}</option>
+              {/each}
+            </optgroup>
+          {/if}
         </select>
-      </label>
+        <button class="btn ghost icon" onclick={() => app.editPreset(preset?.id)} title={preset?.builtin ? "Customize a copy of this profile" : "Edit this profile"} aria-label="Edit export profile"><Icon name="edit" size={14} /></button>
+        <button class="btn ghost icon" onclick={() => app.editPreset()} title="New export profile" aria-label="New export profile"><Icon name="plus" size={14} /></button>
+      </div>
       {#if preset}<p class="preset-desc">{preset.description}</p>{/if}
       {#if doc.outputDir}
         <button class="folder" onclick={() => app.exportMaterial(true)} title="Change the export folder">
@@ -341,13 +351,18 @@
   .preset {
     display: flex;
     align-items: center;
-    justify-content: space-between;
-    gap: 10px;
+    gap: 4px;
+  }
+
+  .preset .section-title {
+    margin-right: auto;
   }
 
   .preset select {
     flex: 1;
-    max-width: 170px;
+    min-width: 0;
+    max-width: 150px;
+    margin-left: 6px;
   }
 
   .preset-desc {

@@ -1,0 +1,16 @@
+{
+  "id": "blender",
+  "name": "Blender",
+  "description": "OpenGL normals and separate maps, with 32-bit EXR displacement for the Displacement node.",
+  "normal_format": "opengl",
+  "naming": "{name}_{suffix}",
+  "format": "png",
+  "maps": {
+    "albedo": { "suffix": "BaseColor" },
+    "normal": { "suffix": "Normal" },
+    "roughness": { "suffix": "Roughness" },
+    "metallic": { "suffix": "Metallic" },
+    "ao": { "suffix": "AO" },
+    "displacement": { "suffix": "Displacement", "format": "exr", "bit_depth": "32" }
+  }
+}

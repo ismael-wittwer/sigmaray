@@ -1,0 +1,15 @@
+{
+  "id": "unity_hdrp",
+  "name": "Unity HDRP",
+  "description": "OpenGL normals and a mask map (metallic, occlusion, detail, smoothness).",
+  "normal_format": "opengl",
+  "pack": "unity_hdrp_mask",
+  "naming": "{name}_{suffix}",
+  "format": "png",
+  "maps": {
+    "albedo": { "suffix": "BaseMap" },
+    "normal": { "suffix": "Normal" },
+    "packed": { "suffix": "MaskMap" },
+    "height": { "suffix": "Height", "bit_depth": "16" }
+  }
+}
