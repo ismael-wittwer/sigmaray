@@ -25,10 +25,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/setup
-      # NSIS only. DirectML and the ONNX DLLs come from tauri.windows.conf.json.
+      # NSIS only. DirectML comes from tauri.windows.conf.json, the ONNX DLLs from
+      # tauri.bundle-windows.conf.json (release builds only, the glob needs target/release).
       - name: Build the installer
         working-directory: apps/desktop
-        run: npx tauri build --bundles nsis -- --locked
+        run: npx tauri build --bundles nsis --config src-tauri/tauri.bundle-windows.conf.json -- --locked
       - name: Collect the setup exe
         shell: bash
         run: |

@@ -1,10 +1,5 @@
 {
   "build": {
     "features": ["directml"]
-  },
-  "bundle": {
-    "resources": {
-      "../../../target/release/*.dll": ""
-    }
   }
 }

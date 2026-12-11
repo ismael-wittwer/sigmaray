@@ -87,8 +87,9 @@ references are stale.
 
 Pushing to `main` runs `.github/workflows/preview.yml`, which builds the Windows NSIS installer
 and uploads `Sigmaray-windows-x64-setup.exe` to the `preview` prerelease. That asset is replaced
-on every push. Windows desktop builds enable DirectML and bundle the ONNX Runtime DLLs from
-`tauri.windows.conf.json`.
+on every push. Windows desktop builds enable DirectML from `tauri.windows.conf.json`. Installer
+builds also pass `--config src-tauri/tauri.bundle-windows.conf.json` to bundle the ONNX Runtime
+DLLs. That file is kept separate because its `target/release` glob fails debug builds.
 
 Pushing a `v*` tag runs `.github/workflows/release.yml`, which creates a draft release with:
 
