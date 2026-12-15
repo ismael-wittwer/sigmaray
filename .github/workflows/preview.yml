@@ -1,8 +1,9 @@
 name: Preview
 
-# Push to main publishes a Windows setup exe on the "preview" prerelease.
-# The asset name does not change, so this URL always downloads the newest build:
+# Push to main publishes Windows builds on the "preview" prerelease. The asset names do not
+# change, so these URLs always download the newest build:
 # https://github.com/ismael-wittwer/sigmaray/releases/download/preview/Sigmaray-windows-x64-setup.exe
+# https://github.com/ismael-wittwer/sigmaray/releases/download/preview/sigmaray-windows-x64.zip
 on:
   push:
     branches: [main]
@@ -19,19 +20,47 @@ env:
   CARGO_TERM_COLOR: always
 
 jobs:
-  windows:
+  release:
+    name: Preview release
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Point the preview release at this commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          notes=$(mktemp)
+          {
+            printf '%s\n\n' "$(git log -1 --format=%s)"
+            printf 'Commit: %s/%s/commit/%s\n\n' "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_SHA"
+            printf '%s\n' "- Sigmaray-windows-x64-setup.exe: the desktop app installer."
+            printf '%s\n\n' "- sigmaray-windows-x64.zip: the sigmaray CLI. Unpack it and keep the DLLs next to sigmaray.exe."
+            printf '%s\n\n' "Both files are replaced on every push to main."
+            printf '%s\n' "Windows may show a SmartScreen warning because these builds are not code-signed."
+          } > "$notes"
+          title="Sigmaray preview (${GITHUB_SHA:0:7})"
+          if gh release view preview > /dev/null 2>&1; then
+            gh api -X PATCH "repos/$GITHUB_REPOSITORY/git/refs/tags/preview" -f sha="$GITHUB_SHA" -F force=true > /dev/null
+            gh release edit preview --prerelease --title "$title" --notes-file "$notes"
+          else
+            gh release create preview --target "$GITHUB_SHA" --prerelease --title "$title" --notes-file "$notes"
+          fi
+
+  desktop:
     name: Windows setup exe
+    needs: release
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/setup
-      # NSIS only. DirectML comes from tauri.windows.conf.json, the ONNX DLLs from
-      # tauri.bundle-windows.conf.json (release builds only, the glob needs target/release).
+      # NSIS only. DirectML and the ONNX DLLs come from tauri.windows.conf.json.
       - name: Build the installer
         working-directory: apps/desktop
-        run: npx tauri build --bundles nsis --config src-tauri/tauri.bundle-windows.conf.json -- --locked
-      - name: Collect the setup exe
+        run: npx tauri build --bundles nsis -- --locked
+      - name: Upload
         shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           setup=$(find target/release/bundle/nsis -type f -name '*-setup.exe' | head -n 1)
           if [ -z "$setup" ]; then
@@ -39,33 +68,31 @@ jobs:
             exit 1
           fi
           cp "$setup" Sigmaray-windows-x64-setup.exe
-      - uses: actions/upload-artifact@v4
+          gh release upload preview Sigmaray-windows-x64-setup.exe --clobber
+
+  cli:
+    name: Windows CLI
+    needs: release
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
         with:
-          name: Sigmaray-windows-x64-setup
-          path: Sigmaray-windows-x64-setup.exe
-          if-no-files-found: error
-      - name: Publish the preview release
+          frontend: "false"
+      - name: Build
+        run: cargo build --release --locked -p sigmaray-cli --features directml
+      - name: Upload
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          notes=$(mktemp)
-          subject=$(git log -1 --format=%s)
-          {
-            printf '%s\n\n' "$subject"
-            printf 'Commit: %s/%s/commit/%s\n\n' "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_SHA"
-            printf '%s\n\n' "Download Sigmaray-windows-x64-setup.exe and run it. This file is replaced on every push to main."
-            printf '%s\n' "Windows may show a SmartScreen warning because this build is not code-signed."
-          } > "$notes"
-          title="Sigmaray preview (${GITHUB_SHA:0:7})"
-          if gh release view preview >/dev/null 2>&1; then
-            gh release upload preview Sigmaray-windows-x64-setup.exe --clobber
-            gh release edit preview --prerelease --title "$title" --notes-file "$notes"
-          else
-            gh release create preview \
-              --target "$GITHUB_SHA" \
-              --prerelease \
-              --title "$title" \
-              --notes-file "$notes" \
-              Sigmaray-windows-x64-setup.exe
-          fi
+          name=sigmaray-windows-x64
+          out="dist/$name"
+          mkdir -p "$out"
+          cp target/release/sigmaray.exe "$out/"
+          # ONNX Runtime and DirectML libraries copied next to the binary by ort.
+          find target/release -maxdepth 1 -name '*.dll' -exec cp {} "$out/" \;
+          cp LICENSE-MIT LICENSE-APACHE "$out/"
+          cp docs/src/cli.md "$out/README.md"
+          (cd dist && 7z a "$name.zip" "$name" > /dev/null)
+          gh release upload preview "dist/$name.zip" --clobber

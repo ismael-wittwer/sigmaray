@@ -25,6 +25,9 @@ The CLI is a single binary. Download `sigmaray-<version>-<target>.tar.gz` (or `.
 from the releases page, unpack it and put `sigmaray` on your `PATH`. Keep any library files that
 come with it (for example `DirectML.dll`) next to the binary.
 
+Pushes to `main` also publish a Windows CLI preview at a fixed address:
+[sigmaray-windows-x64.zip](https://github.com/ismael-wittwer/sigmaray/releases/download/preview/sigmaray-windows-x64.zip).
+
 | Target | Local AI acceleration |
 |---|---|
 | `x86_64-pc-windows-msvc` | DirectML (any DirectX 12 GPU) |
