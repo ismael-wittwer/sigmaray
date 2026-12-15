@@ -403,7 +403,11 @@ mod tests {
     fn crop(img: Image, params: serde_json::Value, preview: bool) -> Image {
         let g = sigmaray_sdk::Typed::new(Crop);
         let inputs = Ports::new().with("image", img);
-        let out = if preview { sigmaray_sdk::Generator::preview(&g, &mut RunContext::new(), inputs, params) } else { sigmaray_sdk::Generator::run(&g, &mut RunContext::new(), inputs, params) };
+        let out = if preview {
+            sigmaray_sdk::Generator::preview(&g, &mut RunContext::new(), inputs, params)
+        } else {
+            sigmaray_sdk::Generator::run(&g, &mut RunContext::new(), inputs, params)
+        };
         out.unwrap().image("image").unwrap().as_ref().clone()
     }
 
@@ -427,6 +431,14 @@ mod tests {
         assert_eq!(up.dims(), (16, 16));
         let preview = crop(img, serde_json::json!({ "width": 0.5, "output_width": 16 }), true);
         assert_eq!(preview.dims(), (8, 8));
-        assert!(sigmaray_sdk::Generator::run(&sigmaray_sdk::Typed::new(Crop), &mut RunContext::new(), Ports::new().with("image", Image::new(2, 2, 1)), serde_json::json!({ "width": 0.0 })).is_err());
+        assert!(
+            sigmaray_sdk::Generator::run(
+                &sigmaray_sdk::Typed::new(Crop),
+                &mut RunContext::new(),
+                Ports::new().with("image", Image::new(2, 2, 1)),
+                serde_json::json!({ "width": 0.0 })
+            )
+            .is_err()
+        );
     }
 }

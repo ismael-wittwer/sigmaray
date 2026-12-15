@@ -146,8 +146,10 @@ impl TypedGenerator for PackChannels {
     }
 
     fn run_typed(&self, _ctx: &mut RunContext, inputs: &Ports, p: Self::Params) -> Result<Ports> {
-        let gray: std::collections::BTreeMap<&str, Image> =
-            ["ao", "roughness", "metallic", "detail_mask", "height", "cavity", "curvature", "r", "g", "b", "a"].into_iter().filter_map(|n| inputs.opt_image(n).map(|i| (n, i.to_channels(1)))).collect();
+        let gray: std::collections::BTreeMap<&str, Image> = ["ao", "roughness", "metallic", "detail_mask", "height", "cavity", "curvature", "r", "g", "b", "a"]
+            .into_iter()
+            .filter_map(|n| inputs.opt_image(n).map(|i| (n, i.to_channels(1))))
+            .collect();
         let size = gray.values().next().map(|i| i.dims()).ok_or_else(|| Error::input("pack.channels needs at least one input map"))?;
         for (n, img) in &gray {
             if img.dims() != size {
