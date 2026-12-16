@@ -29,18 +29,19 @@ every file in a batch.
 
 ![Crop dialog: a 512×512 square on a 1024×768 cobblestone photo, resampled to 1024×1024](docs/images/crop.webp)
 
-![Material workspace: the cropped cobblestone as a PBR material on a sphere, with the map list and an Unreal Engine export profile](docs/images/material-3d.webp)
+![Material workspace: cobblestone repeated four times on a sphere, with broad normal detail and an Unreal Engine export profile](docs/images/material-3d.webp)
 
 The 3D view shows the material on a sphere, cube, plane or your low-poly mesh, under an HDR
-environment, with displacement. **Export for** sets the normal convention, the channel packing,
+environment, with displacement. Repeat is 4 here, so the stones stay a readable size on the sphere. **Export for** sets the normal convention, the channel packing,
 the file names and the image format. The Unreal Engine profile writes DirectX normals and packs
 occlusion, roughness and metallic into `T_cobblestone_ORM.png`. Ambient occlusion, roughness and metallic
 then read “Not exported”, because the packed texture already holds them.
 
-![2D view of the tangent-space normal map, with strength, kernel and DirectX format in the inspector](docs/images/material-2d.webp)
+![2D view of the normal map: fine detail 0.07, medium 0.43, large 0.78, Sobel kernel, DirectX format](docs/images/material-2d.webp)
 
 The 2D view is the selected map, one channel at a time, with a pixel readout. C cycles channels.
-F fits the view, and 1:1 shows actual pixels.
+F fits the view, and 1:1 shows actual pixels. Fine detail is kept low (0.07) and the medium and
+large bands (0.43 and 0.78) shape each stone.
 
 Height can take its large-scale shape from a local depth model. **Depth Anything V2 Small** is
 mixed in at weight 0.65; the frequency bands keep the mortar lines and the grain on each stone.
@@ -53,6 +54,12 @@ and Cloud AI uses your own key and asks before it spends anything. The badge in 
 the seam score from `seamless.check`: about 1 means the texture tiles. This pass is image quilting.
 
 ![Tile view of a quilting seamless pass, with the seam heatmap and a score of 1.09](docs/images/material-tile.webp)
+
+**Compare** pins the current map with P and splits it against the map after the next edit.
+The left half is the pinned normal, with the broad stone detail. The right half is the same map
+with fine detail at 1.6.
+
+![Compare split of the cobblestone normal: pinned broad detail on the left, fine detail on the right](docs/images/material-compare.webp)
 
 ## Sky
 
@@ -67,7 +74,7 @@ ball lit by it.
 Drop a low-poly mesh and a high-poly mesh (OBJ, glTF, GLB, PLY or FBX). Names containing `low` or
 `high` land in the right slots. An optional cage mesh sets the ray distances. Ctrl B bakes.
 
-![Bake workspace showing a tangent-space normal baked from a high-poly mesh onto a low-poly sphere, with full UV coverage and no ray misses](docs/images/bake.webp)
+![Bake workspace: the tangent-space normal baked onto a low-poly sphere, with full UV coverage and ray misses under 0.1%](docs/images/bake.webp)
 
 The report next to the meshes is the bake result: UV coverage, ray misses, samples per texel,
 whether it ran on the GPU, and the height range. A ray-miss overlay shows where rays failed to
@@ -98,6 +105,8 @@ leave the machine only in the call to that provider.
 
 Ctrl K opens the command palette from any workspace: open, export, bake, switch view, or copy the
 current recipe as TOML.
+
+![Command palette over the material workspace, with open, export, batch, and the workspace list](docs/images/palette.webp)
 
 ## Command line
 
