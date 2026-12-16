@@ -8,6 +8,7 @@ Generated from the live registry by `sigmaray docs ops`. Do not edit by hand.
 - **material**: [`albedo.delight`](#albedodelight), [`metallic.from_color`](#metallicfrom_color), [`roughness.from_color`](#roughnessfrom_color), [`specular.from_color`](#specularfrom_color)
 - **bake**: [`bake.mesh`](#bakemesh)
 - **seamless**: [`seamless.ai_inpaint`](#seamlessai_inpaint), [`seamless.check`](#seamlesscheck), [`seamless.cloud`](#seamlesscloud), [`seamless.histogram`](#seamlesshistogram), [`seamless.make`](#seamlessmake), [`seamless.offset_blend`](#seamlessoffset_blend), [`seamless.patchmatch`](#seamlesspatchmatch), [`seamless.quilt`](#seamlessquilt)
+- **sky**: [`sky.check`](#skycheck), [`sky.cloud`](#skycloud), [`sky.convert`](#skyconvert), [`sky.from_photo`](#skyfrom_photo), [`sky.make`](#skymake), [`sky.seamless`](#skyseamless)
 - **ai**: [`ai.cloud_inpaint`](#aicloud_inpaint), [`ai.depth`](#aidepth), [`ai.inpaint`](#aiinpaint), [`ai.upscale`](#aiupscale)
 - **utility**: [`image.channel`](#imagechannel), [`image.color_correct`](#imagecolor_correct), [`image.crop`](#imagecrop), [`image.histogram_match`](#imagehistogram_match), [`image.levels`](#imagelevels), [`image.resize`](#imageresize), [`image.upscale`](#imageupscale), [`pack.channels`](#packchannels)
 - **composite**: [`pbr.from_color`](#pbrfrom_color)
@@ -375,7 +376,7 @@ _preserves tiling_
 | Param | Type | Default | Description |
 |---|---|---|---|
 | `channel` | integer [-1, 3] | `-1` | Channel index (0 = R, 1 = G, 2 = B, 3 = A) or -1 for luminance. |
-| `kind` | "generic" \| "base_color" \| "albedo" \| "height" \| "displacement" \| "normal" \| "object_normal" \| "bent_normal" \| "ambient_occlusion" \| "roughness" \| "metallic" \| "specular" \| "cavity" \| "curvature" \| "thickness" \| "position" \| "material_id" \| "vertex_color" \| "mask" \| "packed" \| "seam_error" \| "depth" | `"mask"` | Map kind assigned to the output. |
+| `kind` | "generic" \| "base_color" \| "albedo" \| "height" \| "displacement" \| "normal" \| "object_normal" \| "bent_normal" \| "ambient_occlusion" \| "roughness" \| "metallic" \| "specular" \| "cavity" \| "curvature" \| "thickness" \| "position" \| "material_id" \| "vertex_color" \| "mask" \| "packed" \| "seam_error" \| "depth" \| "environment" | `"mask"` | Map kind assigned to the output. |
 
 ## `image.color_correct`
 
@@ -1017,6 +1018,236 @@ Tile a brick wall along its mortar lines:
 
 ```sh
 sigmaray seamless.quilt bricks.jpg -o out/
+```
+
+## `sky.check`
+
+**Sky: seam check** · v1 · sky · aliases: `sky-check`
+
+Measures how seamless a sky map is. `score` is the seam-to-interior contrast ratio of the 360 degree seam (equirect) or the worst cube edge: about 1 is seamless, above 2 is visible. The report also rates the poles (0 = clean, above 0.15 = pinched or smeared).
+
+| Port | Direction | Type | Kind | Description |
+|---|---|---|---|---|
+| `image` * | in | Image | environment |  |
+| `heatmap` * | out | Image | seam_error | Seam and pole error (0 = none, 1 = strong) |
+| `score` * | out | Scalar |  | Seam ratio (1 = seamless) |
+| `report` * | out | Json |  |  |
+
+| Param | Type | Default | Description |
+|---|---|---|---|
+| `projection` | string | `"auto"` | Projection of `image`. |
+| `layout` | string | `"auto"` | Cube layout of `image` when it is a cube map. |
+
+Is this panorama seamless?:
+
+```sh
+sigmaray sky.check pano.hdr --json
+```
+
+## `sky.cloud`
+
+**Sky: cloud AI (BYOK)** · v1 · sky
+
+Paints a full 360 degree sky around a photo, or repairs a panorama, with a cloud image model using your own API key. The sphere is completed one overlapping perspective view at a time (a horizon ring, then zenith and nadir), each view one provider call within `max_calls`. Known pixels are kept exactly; see `usage` for the cost estimate.
+
+_non-deterministic · needs `network`_
+
+| Port | Direction | Type | Kind | Description |
+|---|---|---|---|---|
+| `image` * | in | Image | environment | Photo or equirect panorama |
+| `mask` | in | Image | mask | Panorama: white = paint (same size as image) |
+| `image` * | out | Image | environment | Equirect panorama (2:1) |
+| `mask` * | out | Image | mask | Painted area |
+| `usage` * | out | Json |  | Provider, model, number of calls and estimated cost in USD |
+
+| Param | Type | Default | Description |
+|---|---|---|---|
+| `provider` | string | `""` | BYOK provider id (see `sigmaray keys list`). Required: cloud calls are never made implicitly. |
+| `prompt` | string | `"Fill the masked area so it continues the picture seamlessly: same place, sky, lighting, weather and camera style, with a consistent horizon and perspective. No text, borders or people."` | Instruction for every view. Describing the scene helps. |
+| `model` | string | `""` | Provider model. Empty = the provider's default. |
+| `source` | string | `"auto"` | What `image` is. |
+| `fov` | number [10.0, 170.0] | `70.0` | Photo: horizontal field of view in degrees. |
+| `pitch` | number [-60.0, 60.0] | `0.0` | Photo: camera tilt in degrees, positive when looking up. |
+| `yaw` | number [-180.0, 180.0] | `0.0` | Photo: where the photo lands, in degrees around from the panorama centre. |
+| `repair` | number [1.0, 45.0] | `6.0` | Panorama without a mask: half-width of the repainted seam band and radius of the pole caps, in degrees. |
+| `width` | integer [0, 16384] | `0` | Output width in pixels (the height is half). 0 = automatic. |
+| `view_size` | integer [256, 2048] | `1024` | Size of each request in pixels. |
+| `view_fov` | number [60.0, 120.0] | `90.0` | Field of view of each request in degrees. |
+| `max_calls` | integer [1, 32] | `12` | Most provider calls this run may make; it fails before the first call if it would need more. |
+
+Paint a sky panorama around a photo:
+
+```sh
+sigmaray sky.cloud beach.jpg --provider openai --fov 75 -o out/
+```
+
+Repair the seam and poles of a panorama:
+
+```sh
+sigmaray sky.cloud pano.jpg --provider stability --source panorama -o out/
+```
+
+## `sky.convert`
+
+**Sky: convert projection** · v1 · sky
+
+Reprojects a sky or environment map between equirectangular (2:1), cube map (cross, strip or 3x2 grid, or six separate faces), mirror ball and angular map. Values are resampled in their own colour space, so HDR maps stay HDR.
+
+| Port | Direction | Type | Kind | Description |
+|---|---|---|---|---|
+| `image` | in | Image | environment | Sky map in any supported projection |
+| `px` | in | Image | environment | +X face (right) |
+| `nx` | in | Image | environment | -X face (left) |
+| `py` | in | Image | environment | +Y face (up) |
+| `ny` | in | Image | environment | -Y face (down) |
+| `pz` | in | Image | environment | +Z face (front) |
+| `nz` | in | Image | environment | -Z face (back) |
+| `image` * | out | Image | environment |  |
+| `mask` | out | Image | mask | Areas the source does not cover (mirror ball blind spot, missing faces) |
+| `px` | out | Image | environment | +X face (right) |
+| `nx` | out | Image | environment | -X face (left) |
+| `py` | out | Image | environment | +Y face (up) |
+| `ny` | out | Image | environment | -Y face (down) |
+| `pz` | out | Image | environment | +Z face (front) |
+| `nz` | out | Image | environment | -Z face (back) |
+
+| Param | Type | Default | Description |
+|---|---|---|---|
+| `from` | string | `"auto"` | Projection of `image`. Separate face inputs are always read as a cube map. |
+| `input_layout` | string | `"auto"` | Cube layout of `image` when it is a cube map. |
+| `to` | string | `"equirect"` | Output projection. |
+| `layout` | string | `"horizontal_cross"` | Layout of the cube map image when `to` is `cube`. The faces are also returned separately. |
+| `size` | integer [0, 16384] | `0` | Output size in pixels: equirect width, cube face size or disc diameter. 0 = keep the input's detail. |
+| `yaw` | number [-180.0, 180.0] | `0.0` | Turn the sky around the vertical axis, in degrees. Positive values bring what was on the right to the centre. |
+| `supersample` | integer [0, 8] | `0` | Sub-samples per pixel and axis. 0 = automatic (more when the output is smaller than the input). |
+| `blind_spot` | number [0.0, 90.0] | `20.0` | Mirror ball input: directions within this many degrees of the blind spot behind the ball are marked in `mask`. |
+
+Equirect HDRI to a cube cross:
+
+```sh
+sigmaray sky.convert sky.hdr --to cube -o out/
+```
+
+Mirror ball photo to a 4K panorama:
+
+```sh
+sigmaray sky.convert ball.jpg --from mirror_ball --size 4096 -o out/
+```
+
+Six faces to an equirect:
+
+```sh
+sigmaray sky.convert --px px.png --nx nx.png --py py.png --ny ny.png --pz pz.png --nz nz.png -o out/
+```
+
+## `sky.from_photo`
+
+**Sky: from photo** · v1 · sky
+
+Turns an ordinary photo into a seamless 360 degree equirect sky without AI: the photo is placed around the horizon, the rest of the ring is synthesised from its own patches (or mirrored), and the top and bottom fade into smooth, pinch-free poles. For painted completions use sky.cloud.
+
+| Port | Direction | Type | Kind | Description |
+|---|---|---|---|---|
+| `image` * | in | Image | base_color | Photo |
+| `image` * | out | Image | environment | Equirect panorama (2:1) |
+| `mask` * | out | Image | mask | Area not taken from the photo |
+
+| Param | Type | Default | Description |
+|---|---|---|---|
+| `method` | string | `"synthesize"` | How the part of the sphere outside the photo is made. |
+| `fov` | number [10.0, 270.0] | `70.0` | Horizontal field of view of the photo in degrees (a phone's main camera is about 70). |
+| `pitch` | number [-60.0, 60.0] | `0.0` | Camera tilt in degrees; positive when the photo looks up. |
+| `yaw` | number [-180.0, 180.0] | `0.0` | Where the photo lands, in degrees around from the panorama centre. |
+| `extend` | number [0.0, 1.0] | `0.35` | How far the photo is continued above and below before fading out, as a fraction of its height. |
+| `width` | integer [0, 16384] | `0` | Output width in pixels (the height is half). 0 = match the photo's detail. |
+
+Sky panorama from a landscape photo:
+
+```sh
+sigmaray sky.from_photo landscape.jpg --fov 75 -o out/
+```
+
+## `sky.make`
+
+**Make sky** · v1 · sky · aliases: `sky`
+
+One step from any input to a seamless sky: photos are extended to a full sphere (sky.from_photo), projected maps are repaired (sky.seamless; mirror ball blind spots are filled) and the result is written as equirect, cube map, mirror ball or angular map. Generative completion: sky.cloud (BYOK).
+
+| Port | Direction | Type | Kind | Description |
+|---|---|---|---|---|
+| `image` * | in | Image | environment | Photo or sky map |
+| `image` * | out | Image | environment |  |
+| `mask` * | out | Image | mask | Synthesised or repaired area |
+| `px` | out | Image | environment | +X face (right) |
+| `nx` | out | Image | environment | -X face (left) |
+| `py` | out | Image | environment | +Y face (up) |
+| `ny` | out | Image | environment | -Y face (down) |
+| `pz` | out | Image | environment | +Z face (front) |
+| `nz` | out | Image | environment | -Z face (back) |
+
+| Param | Type | Default | Description |
+|---|---|---|---|
+| `input` | string | `"auto"` | What `image` is. |
+| `method` | string | `"synthesize"` | Photo input: how the rest of the sphere is made. |
+| `fov` | number [10.0, 270.0] | `70.0` | Photo input: horizontal field of view in degrees. |
+| `pitch` | number [-60.0, 60.0] | `0.0` | Photo input: camera tilt in degrees, positive when looking up. |
+| `repair` | boolean | `true` | Projected input: repair the seam and poles and fill blind spots or missing faces. |
+| `to` | string | `"equirect"` | Output projection. |
+| `layout` | string | `"horizontal_cross"` | Layout of the cube map image when `to` is `cube`. |
+| `size` | integer [0, 16384] | `0` | Output size: equirect width, cube face size or disc diameter. 0 = automatic. |
+| `yaw` | number [-180.0, 180.0] | `0.0` | Turn the result around the vertical axis, in degrees. |
+
+Photo to a seamless equirect:
+
+```sh
+sigmaray sky photo.jpg -o out/
+```
+
+Repair a panorama and write a cube cross:
+
+```sh
+sigmaray sky pano.hdr --to cube -o out/
+```
+
+Mirror ball to a panorama:
+
+```sh
+sigmaray sky ball.jpg --input mirror_ball -o out/
+```
+
+## `sky.seamless`
+
+**Sky: repair seams and poles** · v1 · sky · aliases: `sky-seamless`
+
+Makes an equirect or cube map sky seamless: blends or re-synthesises the 360 degree seam (or the twelve cube edges), cleans pinched or smeared poles, and fills the white area of an optional mask (mirror ball blind spot, tripod, missing faces).
+
+| Port | Direction | Type | Kind | Description |
+|---|---|---|---|---|
+| `image` * | in | Image | environment | Equirect (2:1) or cube map layout |
+| `mask` | in | Image | mask | White = fill (same size as image) |
+| `image` * | out | Image | environment |  |
+| `mask` * | out | Image | mask | Changed area |
+
+| Param | Type | Default | Description |
+|---|---|---|---|
+| `projection` | string | `"auto"` | Projection of `image`. |
+| `layout` | string | `"auto"` | Cube layout of `image` when it is a cube map. |
+| `seam` | string | `"blend"` | How the 360 degree seam (equirect) or the face edges (cube map) are made continuous. |
+| `band` | number [0.005, 0.25] | `0.03` | Width of the repaired seam band: fraction of the panorama width, or of a cube face. |
+| `poles` | string | `"smooth"` | How the poles of an equirect are cleaned up. Cube maps have no poles. |
+| `pole_size` | number [1.0, 45.0] | `6.0` | Radius of each pole cap in degrees. |
+| `holes` | string | `"patchmatch"` | How the white area of `mask` is filled (blind spots, missing faces, tripods). |
+
+Fix the seam and poles of a stitched panorama:
+
+```sh
+sigmaray sky.seamless pano.hdr -o out/
+```
+
+Remove a tripod at the nadir:
+
+```sh
+sigmaray sky.seamless pano.jpg --poles patchmatch --pole-size 15 -o out/
 ```
 
 ## `specular.from_color`

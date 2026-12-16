@@ -1,4 +1,5 @@
 import { api, dirname, errorMessage, extension, MESH_EXTENSIONS, stem, thumbUrl } from "./api";
+import { cloudSteps, withoutCloud } from "./cloud";
 import { prettify } from "./schema";
 import type { Store } from "./store.svelte";
 import type { JobDone, JobEvent, OpInfo, PortSpec, Recipe, RecipeNode, ValueView } from "./types";
@@ -85,6 +86,8 @@ export class GraphStore {
   errors = $state<Record<string, string>>({});
   running = $state<string | null>(null);
   sources = $state<Record<string, string>>({});
+  /** Cloud nodes and what reads from them; live previews skip them until "Run cloud nodes". */
+  held = $state<Set<string>>(new Set());
   view = $state({ x: 40, y: 40, k: 1 });
   /** Bumped to ask the canvas to frame everything. */
   frameRequest = $state(0);
@@ -579,21 +582,39 @@ export class GraphStore {
     return new Set(r.nodes.filter((n) => !ready.has(n.id)).map((n) => n.id));
   });
 
+  /** Cloud nodes that can run now. */
+  cloud = $derived.by(() => cloudSteps(this.runnable(), this.app.ops));
+
   schedule(delay = 220) {
     clearTimeout(this.timer);
     this.timer = setTimeout(() => void this.run(), delay);
   }
 
   private async run() {
-    const r = this.runnable();
-    if (!r || !r.nodes.length || this.app.workspace !== "graph") return;
+    const full = this.runnable();
+    if (!full || !full.nodes.length || this.app.workspace !== "graph") return;
+    const { recipe, held } = withoutCloud(full, cloudSteps(full, this.app.ops));
+    this.held = held;
+    if (!recipe.nodes.length) return;
+    await this.start(recipe, { preview: this.app.info?.preview_size ?? 512, tag: "graph" }, "Graph preview");
+  }
+
+  /** Run everything, cloud nodes included, at full resolution after asking. */
+  async runCloud() {
+    const full = this.runnable();
+    if (!full || !(await this.app.confirmCloud(cloudSteps(full, this.app.ops), "the graph's images"))) return;
+    clearTimeout(this.timer);
+    await this.start(full, { tag: "graph" }, "Graph with cloud nodes");
+  }
+
+  private async start(recipe: Recipe, options: { preview?: number; tag: string }, label: string) {
     if (this.job) void api.cancel(this.job);
     try {
-      const job = await api.run(r, { preview: this.app.info?.preview_size ?? 512, tag: "graph" });
+      const job = await api.run(recipe, options);
       this.job = job;
-      this.app.track(job, "graph", "Graph preview");
+      this.app.track(job, "graph", label);
     } catch (e) {
-      this.app.showError(e, "Graph preview failed");
+      this.app.showError(e, `${label} failed`);
     }
   }
 
@@ -614,7 +635,9 @@ export class GraphStore {
     }
     const failed = Object.fromEntries(Object.entries(this.errors).filter(([k]) => k.startsWith("in:")));
     this.errors = failed;
-    this.values = { ...(d.values ?? {}) };
+    // Results of skipped cloud nodes stay from their last run.
+    const kept = Object.fromEntries(Object.entries(this.values).filter(([k]) => this.held.has(k.split(".")[0])));
+    this.values = { ...kept, ...(d.values ?? {}) };
     const cached = d.nodes?.filter((n) => n.cached).length ?? 0;
     this.app.status = { text: `Graph preview in ${d.duration_ms} ms (${d.nodes?.length ?? 0} nodes, ${cached} cached)`, kind: "ok" };
   }

@@ -13,6 +13,8 @@ pub enum ImageFormat {
     Jpg,
     Tiff,
     Exr,
+    /// Radiance RGBE, the usual exchange format for HDR sky and environment maps.
+    Hdr,
     Tga,
     Bmp,
     Webp,
@@ -31,6 +33,7 @@ impl ImageFormat {
             "jpg" | "jpeg" => Self::Jpg,
             "tif" | "tiff" => Self::Tiff,
             "exr" => Self::Exr,
+            "hdr" => Self::Hdr,
             "tga" => Self::Tga,
             "bmp" => Self::Bmp,
             "webp" => Self::Webp,
@@ -45,6 +48,7 @@ impl ImageFormat {
             Self::Jpg => "jpg",
             Self::Tiff => "tif",
             Self::Exr => "exr",
+            Self::Hdr => "hdr",
             Self::Tga => "tga",
             Self::Bmp => "bmp",
             Self::Webp => "webp",
@@ -55,7 +59,7 @@ impl ImageFormat {
     /// Clamp a requested bit depth to what the format supports.
     pub fn supported_depth(self, wanted: BitDepth) -> BitDepth {
         match self {
-            Self::Exr => BitDepth::F32,
+            Self::Exr | Self::Hdr => BitDepth::F32,
             Self::Png | Self::Tiff => match wanted {
                 BitDepth::F32 => BitDepth::U16,
                 d => d,
@@ -187,6 +191,12 @@ pub fn encode(img: &Image, format: ImageFormat, depth: BitDepth, quality: u8) ->
             image::codecs::jpeg::JpegEncoder::new_with_quality(&mut buf, quality.clamp(1, 100)).write_image(d.as_bytes(), d.width(), d.height(), d.color().into()).map_err(err)?;
         }
         ImageFormat::Exr => to_dynamic(img, BitDepth::F32).write_to(&mut buf, image::ImageFormat::OpenExr).map_err(err)?,
+        ImageFormat::Hdr => {
+            let mut lin = img.to_linear().to_channels(3);
+            lin.map_inplace(|v| v.max(0.0));
+            let (w, h) = lin.dims();
+            DynamicImage::ImageRgb32F(ImageBuffer::from_raw(w, h, lin.into_vec()).unwrap()).write_to(&mut buf, image::ImageFormat::Hdr).map_err(err)?
+        }
         ImageFormat::Png => to_dynamic(img, depth).write_to(&mut buf, image::ImageFormat::Png).map_err(err)?,
         ImageFormat::Tiff => to_dynamic(img, depth).write_to(&mut buf, image::ImageFormat::Tiff).map_err(err)?,
         ImageFormat::Tga => to_dynamic(img, BitDepth::U8).write_to(&mut buf, image::ImageFormat::Tga).map_err(err)?,
@@ -281,5 +291,18 @@ mod tests {
         save_image(&img, &p, SaveOptions::default()).unwrap();
         let back = load_image(&p, Some(MapKind::Displacement)).unwrap();
         assert!((back.get(3, 0, 0) - 10.5).abs() < 1e-4);
+    }
+
+    #[test]
+    fn hdr_roundtrip_keeps_values_above_one() {
+        let dir = tempfile::tempdir().unwrap();
+        let p = dir.path().join("sky.hdr");
+        let mut img = Image::from_fn(8, 4, 3, |x, _, px| px.copy_from_slice(&[x as f32 * 2.0, 0.5, 0.25])).with_kind(MapKind::Environment);
+        img.color_space = ColorSpace::Linear;
+        assert_eq!(save_image(&img, &p, SaveOptions::default()).unwrap(), BitDepth::F32);
+        let back = load_image(&p, Some(MapKind::Environment)).unwrap();
+        assert_eq!(back.color_space, ColorSpace::Linear);
+        assert!((back.get(7, 0, 0) - 14.0).abs() < 0.15, "{}", back.get(7, 0, 0));
+        assert!((back.get(3, 2, 2) - 0.25).abs() < 0.01);
     }
 }

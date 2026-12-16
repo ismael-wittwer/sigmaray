@@ -3,7 +3,7 @@
   import { open } from "@tauri-apps/plugin-dialog";
   import { app, type Channel, type Env, type Shape, type ViewMode } from "../store.svelte";
   import { api, mediaUrl } from "../api";
-  import { ViewportRenderer, type TexSlot, type ViewInfo } from "../viewport/renderer";
+  import { ViewportRenderer, type BallKind, type TexSlot, type ViewInfo } from "../viewport/renderer";
   import { registerPickSource } from "../eyedropper";
   import type { ImageView, ValueView } from "../types";
   import Icon from "./Icon.svelte";
@@ -42,12 +42,19 @@
     { id: "custom", label: "HDRI file…" },
   ];
 
+  const BALLS: { id: BallKind; label: string }[] = [
+    { id: "chrome", label: "Chrome ball" },
+    { id: "matte", label: "Matte ball" },
+    { id: "none", label: "No ball" },
+  ];
+
   const bake = $derived(app.workspace === "bake");
+  const sky = $derived(app.workspace === "sky");
   const doc = $derived(app.material);
-  const hasContent = $derived(bake ? !!app.bake.low : !!doc);
+  const hasContent = $derived(bake ? !!app.bake.low : sky ? !!app.sky.doc : !!doc);
   const v = $derived(app.view);
   const current = $derived(app.currentResult());
-  const busy = $derived(app.jobs.some((j) => ["preview", "refine", "bake"].includes(j.tag)));
+  const busy = $derived(app.jobs.some((j) => ["preview", "refine", "bake", "sky-preview", "sky-refine"].includes(j.tag)));
 
   function img(view: ValueView | undefined): ImageView | null {
     return view && view.type === "image" ? view : null;
@@ -66,13 +73,14 @@
   /** The image in the flat views: the selected result, or the source while nothing is computed. */
   const flatA = $derived.by<TexSlot | null>(() => {
     if (current) return slot(current.view);
-    if (!bake && doc) return { url: mediaUrl(`src/${doc.source.id}`), srgb: doc.source.color_space !== "non_color" };
+    const src = sky ? app.sky.doc?.source : bake ? undefined : doc?.source;
+    if (src) return { url: mediaUrl(`src/${src.id}`), srgb: src.color_space !== "non_color" };
     return null;
   });
 
   const overlay = $derived.by<TexSlot | null>(() => {
     if (bake && v.rayMiss) return slot(result("bake.ray_miss"));
-    if (!bake && v.mode === "tile" && v.heatmap) return slot(result("check.heatmap"));
+    if (!bake && !sky && v.mode === "tile" && v.heatmap) return slot(result("check.heatmap"));
     return null;
   });
 
@@ -103,8 +111,13 @@
   $effect(() => {
     if (!r) return;
     const meshUrl = app.bake.low ? mediaUrl(`mesh/${app.bake.low.id}`) : null;
-    const shape = v.shape === "mesh" && !meshUrl ? "sphere" : v.shape;
+    const shape = sky || (v.shape === "mesh" && !meshUrl) ? "sphere" : v.shape;
     void r.setShape(shape, shape === "mesh" ? meshUrl : null);
+  });
+
+  $effect(() => {
+    if (!r) return;
+    void r.setSky(sky ? app.sky.panorama() : null, v.ball);
   });
 
   $effect(() => {
@@ -176,7 +189,7 @@
     v.mode = m;
     app.savePrefs();
     // The tile view needs the seam check, which only runs when that view is open.
-    if (m === "tile" && !bake) app.schedulePreview(0);
+    if (m === "tile" && !bake && !sky) app.schedulePreview(0);
   }
 
   function cycleChannel() {
@@ -205,6 +218,7 @@
 
   const meta = $derived.by(() => {
     if (bake) return current ? current.label.charAt(0).toUpperCase() + current.label.slice(1) : "";
+    if (sky) return current ? `${current.label}${current.full ? "" : ", preview"}` : app.sky.doc ? "Source" : "";
     if (!doc) return "";
     if (current) return `${current.label}${current.full ? "" : ", preview"}`;
     return app.selected === "source" || app.selected === "tiling" ? "Source" : "Computing…";
@@ -226,6 +240,15 @@
           <div class="buttons">
             <button class="btn primary" onclick={() => app.openDialog("mesh", "low")}>Choose low-poly</button>
             <button class="btn" onclick={() => app.openDialog("mesh", "high")}>Choose high-poly</button>
+          </div>
+        </div>
+      {:else if sky}
+        <div class="drop-hint">
+          <Icon name="globe" size={28} />
+          <h1>Drop a panorama or a photo</h1>
+          <p class="muted">An equirectangular HDRI, a cube map, a mirror ball or a regular photo. Sigmaray makes it a seamless sky and exports it as an equirect, a cube map or a mirror ball.</p>
+          <div class="buttons">
+            <button class="btn primary" onclick={() => app.openDialog("image")} disabled={!app.info}><Icon name="open" /> Open image</button>
           </div>
         </div>
       {:else}
@@ -254,7 +277,13 @@
     </div>
 
     <div class="bar top-right">
-      {#if v.mode === "3d"}
+      {#if v.mode === "3d" && sky}
+        <select value={v.ball} aria-label="Probe ball" title="A ball lit by the sky shows how it lights a scene" onchange={(e) => { v.ball = e.currentTarget.value as BallKind; app.savePrefs(); }}>
+          {#each BALLS as b (b.id)}
+            <option value={b.id}>{b.label}</option>
+          {/each}
+        </select>
+      {:else if v.mode === "3d"}
         <select value={v.shape} aria-label="Preview shape" onchange={(e) => { v.shape = e.currentTarget.value as Shape; app.savePrefs(); }}>
           {#each SHAPES as s (s.id)}
             <option value={s.id} disabled={s.id === "mesh" && !app.bake.low}>{s.label}</option>
@@ -282,7 +311,7 @@
             <button role="radio" aria-checked={v.channel === c.id} class:on={v.channel === c.id} class="ch-{c.id}" onclick={() => (v.channel = c.id)} title="Show {c.id === 'rgba' ? 'colour' : `the ${c.label} channel`} (C)">{c.label}</button>
           {/each}
         </div>
-        {#if v.mode === "tile" && !bake}
+        {#if v.mode === "tile" && !bake && !sky}
           <button class="btn ghost" class:active={v.heatmap} onclick={() => { v.heatmap = !v.heatmap; app.savePrefs(); }} title="Highlight seams"><Icon name="target" size={14} /> Seams</button>
         {/if}
         {#if v.mode === "tile"}
@@ -299,7 +328,7 @@
       {/if}
     </div>
 
-    {#if v.mode === "tile" && !bake && app.seamScore !== null}
+    {#if v.mode === "tile" && !bake && !sky && app.seamScore !== null}
       <div class="score" class:good={app.seamScore < 1.5} class:bad={app.seamScore >= 2.5}>
         {app.seamScore < 1.5 ? "Tiles seamlessly" : app.seamScore < 2.5 ? "Faint seams" : "Visible seams"} <span class="faint">score {app.seamScore.toFixed(2)}</span>
         {#if app.seamScore >= 1.5 && !doc?.tiling.enabled}

@@ -2,13 +2,15 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import { ask, open, save } from "@tauri-apps/plugin-dialog";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import { api, dirname, errorMessage, extension, IMAGE_EXTENSIONS, MESH_EXTENSIONS, onJobDone, onJobEvent, onModelDone, onModelProgress, stem } from "./api";
+import { cloudSteps, describeSteps, estimateCost, withoutCloud, type CloudStep } from "./cloud";
 import { GraphStore } from "./graph.svelte";
 import { History } from "./history.svelte";
 import { applyPreset, buildRecipe, MAP_BY_ID, MAPS, newMaterial, packParams, resultKey, type CropParams, type MapId, type MaterialDoc } from "./material";
 import { changedParams } from "./schema";
+import { SkyStore } from "./sky.svelte";
 import type { AppInfo, EngineError, ExportPreset, ImageView, JobDone, JobEvent, MeshInfo, ModelRow, OpInfo, PackProfile, Params, ProviderRow, Recipe, ValueView } from "./types";
 
-export type Workspace = "material" | "bake" | "graph" | "models";
+export type Workspace = "material" | "sky" | "bake" | "graph" | "models";
 export type ViewMode = "2d" | "3d" | "tile" | "compare";
 export type Channel = "rgba" | "r" | "g" | "b" | "a";
 export type Shape = "plane" | "sphere" | "cube" | "rounded" | "mesh";
@@ -78,6 +80,8 @@ export interface ViewState {
   grid: boolean;
   rayMiss: boolean;
   refine: boolean;
+  /** Probe ball in the sky preview. */
+  ball: "chrome" | "matte" | "none";
   compare: { view: ImageView; label: string } | null;
 }
 
@@ -113,7 +117,7 @@ export class Store {
   bakeSelected = $state("normal");
   bakeJob = $state<string | null>(null);
 
-  view = $state<ViewState>({ mode: "3d", channel: "rgba", shape: "sphere", env: "studio", envUrl: null, displacement: 0.02, repeat: 1, heatmap: true, grid: false, rayMiss: false, refine: true, compare: null });
+  view = $state<ViewState>({ mode: "3d", channel: "rgba", shape: "sphere", env: "studio", envUrl: null, displacement: 0.02, repeat: 1, heatmap: true, grid: false, rayMiss: false, refine: true, ball: "chrome", compare: null });
 
   jobs = $state<JobEntry[]>([]);
   log = $state<LogLine[]>([]);
@@ -134,6 +138,7 @@ export class Store {
 
   history = new History();
   graph: GraphStore = new GraphStore(this);
+  sky: SkyStore = new SkyStore(this);
 
   private previewTimer: ReturnType<typeof setTimeout> | undefined;
   private refineTimer: ReturnType<typeof setTimeout> | undefined;
@@ -147,7 +152,7 @@ export class Store {
     const p = loadPrefs();
     this.theme = p.theme ?? "dark";
     this.preferredPreset = p.preset ?? "separate";
-    for (const k of ["mode", "shape", "env", "displacement", "repeat", "heatmap", "grid", "refine"] as const) {
+    for (const k of ["mode", "shape", "env", "displacement", "repeat", "heatmap", "grid", "refine", "ball"] as const) {
       if (p[k] !== undefined) (this.view as any)[k] = p[k];
     }
     if (this.view.env === "custom") this.view.env = "studio";
@@ -155,8 +160,8 @@ export class Store {
   }
 
   savePrefs() {
-    const { mode, shape, env, displacement, repeat, heatmap, grid, refine } = this.view;
-    localStorage.setItem(PREFS, JSON.stringify({ theme: this.theme, preset: this.preferredPreset, mode, shape, env, displacement, repeat, heatmap, grid, refine }));
+    const { mode, shape, env, displacement, repeat, heatmap, grid, refine, ball } = this.view;
+    localStorage.setItem(PREFS, JSON.stringify({ theme: this.theme, preset: this.preferredPreset, mode, shape, env, displacement, repeat, heatmap, grid, refine, ball }));
   }
 
   async boot() {
@@ -359,7 +364,7 @@ export class Store {
   }
 
   snapshot(): string {
-    return JSON.stringify({ material: this.material, bake: this.bake, graph: this.graph.doc });
+    return JSON.stringify({ material: this.material, bake: this.bake, graph: this.graph.doc, sky: this.sky.doc });
   }
 
   commit(label: string) {
@@ -371,6 +376,7 @@ export class Store {
     this.material = s.material;
     this.bake = s.bake;
     this.graph.restore(s.graph ?? null);
+    this.sky.restore(s.sky ?? null);
     this.schedulePreview(0);
   }
 
@@ -392,6 +398,7 @@ export class Store {
     this.workspace = w;
     if (w === "models") void this.refreshModels();
     if (w === "graph") this.graph.schedule(0);
+    if (w === "sky" && this.sky.doc && !Object.keys(this.sky.results).length) this.sky.schedule(0);
   }
 
   setTheme(t: "dark" | "light") {
@@ -410,9 +417,11 @@ export class Store {
         : kind === "mesh"
           ? [{ name: "Meshes", extensions: MESH_EXTENSIONS }]
           : [{ name: "Sigmaray recipe", extensions: ["toml", "json"] }];
-    const path = await open({ multiple: false, filters, title: kind === "image" ? "Open an image" : kind === "mesh" ? `Open the ${slot ?? "low"}-poly mesh` : "Open a recipe" });
+    const sky = kind === "image" && this.workspace === "sky";
+    const path = await open({ multiple: false, filters, title: sky ? "Open a panorama, cube map, mirror ball or photo" : kind === "image" ? "Open an image" : kind === "mesh" ? `Open the ${slot ?? "low"}-poly mesh` : "Open a recipe" });
     if (typeof path !== "string") return;
-    if (kind === "image") await this.openSource(path);
+    if (sky) await this.sky.open(path);
+    else if (kind === "image") await this.openSource(path);
     else if (kind === "mesh") await this.setMesh(slot ?? "low", path);
     else await this.openRecipe(path);
   }
@@ -425,6 +434,8 @@ export class Store {
       this.setWorkspace("bake");
       if (slot && meshes.length === 1) await this.setMesh(slot, meshes[0]);
       else await this.assignMeshes(meshes);
+    } else if (images.length && this.workspace === "sky") {
+      await this.sky.open(images[0]);
     } else if (images.length) {
       this.setWorkspace("material");
       await this.openSource(images[0]);
@@ -639,14 +650,30 @@ export class Store {
 
   // ---------- live preview ----------
 
-  /** Cloud steps that would run, with their providers. They never run without a click. */
-  cloudSteps(): { step: string; provider: string }[] {
-    const doc = this.material;
-    if (!doc) return [];
-    const out: { step: string; provider: string }[] = [];
-    if (doc.tiling.enabled && doc.tiling.op === "seamless.cloud") out.push({ step: "Make tileable", provider: String(doc.tiling.params.provider ?? "") });
-    if (doc.maps.albedo.enabled && doc.maps.albedo.params.provider) out.push({ step: "Albedo", provider: String(doc.maps.albedo.params.provider) });
-    return out;
+  /**
+   * Ask before anything is sent to a cloud provider. Every workspace runs cloud steps through this;
+   * live previews leave them out (see `withoutCloud`). True when there is nothing to send.
+   */
+  async confirmCloud(steps: CloudStep[], what = "the image"): Promise<boolean> {
+    if (!steps.length) return true;
+    const missing = steps.filter((s) => !s.provider);
+    if (missing.length) {
+      this.toast("error", `Choose a provider for ${missing.map((s) => s.label).join(" and ")} in its settings first.`);
+      return false;
+    }
+    const { usd, known } = estimateCost(steps, this.providers);
+    const cost = usd > 0 ? `Estimated cost: at most about $${usd.toFixed(2)}${known ? "" : ", plus providers without an estimate"}.` : "Your provider bills these calls at its own rates.";
+    return ask(`This sends ${what} to:\n\n${describeSteps(steps, this.providers)}\n\n${cost}`, { title: "Run cloud steps", okLabel: "Run", cancelLabel: "Cancel" });
+  }
+
+  /** Cloud steps of a material recipe. */
+  private materialCloud(recipe: Recipe | null): CloudStep[] {
+    return cloudSteps(recipe, this.ops, (node) => (node === "tiling" ? "Make tileable" : (MAP_BY_ID[node as MapId]?.label ?? node)));
+  }
+
+  /** Cloud steps the current material would run. They never run without a click. */
+  cloudSteps(): CloudStep[] {
+    return this.materialCloud(this.recipe());
   }
 
   cloudPending = $state(false);
@@ -655,27 +682,12 @@ export class Store {
     if (!this.material) return;
     clearTimeout(this.previewTimer);
     clearTimeout(this.refineTimer);
-    if (this.cloudSteps().length) {
-      this.cancelPreviews();
-      this.cloudPending = true;
-      this.status = { text: "A cloud step is on. Press Run to update the maps.", kind: "idle" };
-      return;
-    }
-    this.cloudPending = false;
+    this.cloudPending = this.cloudSteps().length > 0;
     this.previewTimer = setTimeout(() => void this.runPreview(), delay);
   }
 
-  /** Ask before anything is sent to a cloud provider. */
-  private async confirmCloud(): Promise<boolean> {
-    const steps = this.cloudSteps();
-    if (!steps.length) return true;
-    const cost = steps.reduce((s, c) => s + (this.providers.find((p) => p.id === c.provider)?.estimated_cost_usd ?? 0), 0);
-    const names = steps.map((s) => `${s.step} (${this.providers.find((p) => p.id === s.provider)?.name ?? (s.provider || "no provider")})`).join(", ");
-    return ask(`This sends the image to ${names}. Estimated cost: about $${cost.toFixed(2)}.`, { title: "Run cloud steps", okLabel: "Run", cancelLabel: "Cancel" });
-  }
-
   async runCloud() {
-    if (!(await this.confirmCloud())) return;
+    if (!(await this.confirmCloud(this.cloudSteps()))) return;
     const recipe = this.recipe();
     if (!recipe) return;
     this.cancelPreviews();
@@ -702,10 +714,20 @@ export class Store {
     this.jobs = this.jobs.filter((j) => j.tag !== "preview" && j.tag !== "refine");
   }
 
+  /** The material recipe without cloud steps and what depends on them, for runs nobody clicked. */
+  private liveRecipe(): Recipe | null {
+    const full = this.recipe();
+    return full && withoutCloud(full, this.materialCloud(full)).recipe;
+  }
+
   private async runPreview() {
-    const recipe = this.recipe();
+    const recipe = this.liveRecipe();
     if (!recipe || !this.info) return;
     this.cancelPreviews();
+    if (!recipe.nodes.length) {
+      this.status = { text: "A cloud step is on. Press Run to update the maps.", kind: "idle" };
+      return;
+    }
     try {
       const job = await api.run(recipe, { preview: this.info.preview_size, tag: "preview" });
       this.previewJob = job;
@@ -717,9 +739,9 @@ export class Store {
   }
 
   private async runRefine() {
-    const recipe = this.recipe();
+    const recipe = this.liveRecipe();
     const src = this.material?.source;
-    if (!recipe || !src || !this.info) return;
+    if (!recipe?.nodes.length || !src || !this.info) return;
     if (Math.max(src.width, src.height) <= this.info.preview_size) return;
     try {
       const job = await api.run(recipe, { tag: "refine" });
@@ -742,8 +764,14 @@ export class Store {
       if (typeof picked !== "string") return;
       dir = doc.outputDir = picked;
     }
-    if (this.cloudPending && !(await this.confirmCloud())) return;
-    this.exportRecipe = { recipe: this.recipe(true)!, dir, tag: "export" };
+    const recipe = this.recipe(true)!;
+    if (!(await this.confirmCloud(this.materialCloud(recipe)))) return;
+    await this.exportTo(recipe, dir);
+  }
+
+  /** Run a recipe and write its outputs to `dir`, asking before replacing files. */
+  async exportTo(recipe: Recipe, dir: string, tag = "export") {
+    this.exportRecipe = { recipe, dir, tag };
     await this.startExport(false);
   }
 
@@ -755,8 +783,7 @@ export class Store {
       if (typeof picked !== "string") return;
       dir = this.bake.outputDir = picked;
     }
-    this.exportRecipe = { recipe: this.bakeRecipe(true), dir, tag: "bake-export" };
-    await this.startExport(false);
+    await this.exportTo(this.bakeRecipe(true), dir, "bake-export");
   }
 
   async exportGraph(chooseDir = false) {
@@ -778,8 +805,8 @@ export class Store {
       if (typeof picked !== "string") return;
       dir = this.graphOutputDir = picked;
     }
-    this.exportRecipe = { recipe, dir, tag: "export" };
-    await this.startExport(false);
+    if (!(await this.confirmCloud(cloudSteps(recipe, this.ops), "the graph's images"))) return;
+    await this.exportTo(recipe, dir);
   }
 
   /** Run the current material's recipe over every image in a folder, one after another. */
@@ -805,8 +832,10 @@ export class Store {
     }
     const to = await open({ directory: true, title: `Batch: export ${files.length} materials to`, defaultPath: doc.outputDir ?? from });
     if (typeof to !== "string") return;
-    const cloud = this.cloudSteps();
-    const cost = cloud.length ? `\n\nEach image also runs ${cloud.length} cloud step(s) and is billed by your provider.` : "";
+    const recipe = this.recipe(true)!;
+    const cloud = this.materialCloud(recipe);
+    const each = estimateCost(cloud, this.providers).usd;
+    const cost = cloud.length ? `\n\nEach image also runs ${cloud.length} cloud step(s), billed by your provider${each > 0 ? ` (at most about $${(each * files.length).toFixed(2)} in total)` : ""}.` : "";
     const yes = await ask(`Run "${doc.name}" on ${files.length} images from ${from}?\n\nMaps go to ${to}; existing files with the same names are replaced.${cost}`, {
       title: "Batch export",
       kind: cloud.length ? "warning" : "info",
@@ -814,7 +843,6 @@ export class Store {
       cancelLabel: "Cancel",
     });
     if (!yes) return;
-    const recipe = this.recipe(true)!;
     this.batch = { recipe, files, dir: to, index: 0, ok: 0, failed: [], job: null, started: Date.now() };
     await this.batchNext();
   }
@@ -885,13 +913,14 @@ export class Store {
   workspaceRecipe(): Recipe | null {
     if (this.workspace === "bake") return this.bake.low ? this.bakeRecipe(true) : null;
     if (this.workspace === "graph") return this.graph.toRecipe();
+    if (this.workspace === "sky") return this.sky.recipe(false, true)?.recipe ?? null;
     return this.recipe(true);
   }
 
   async saveRecipe() {
     const recipe = this.workspaceRecipe();
     if (!recipe) return;
-    const name = this.workspace === "bake" ? this.bake.name : this.workspace === "graph" ? recipe.name || "graph" : (this.material?.name ?? "material");
+    const name = this.workspace === "bake" ? this.bake.name : this.workspace === "graph" ? recipe.name || "graph" : this.workspace === "sky" ? recipe.name || "sky" : (this.material?.name ?? "material");
     const defaultPath = this.workspace === "graph" && this.graph.doc?.path ? this.graph.doc.path : `${name}.sigma.toml`;
     const path = await save({ title: "Save recipe", defaultPath, filters: [{ name: "Sigmaray recipe", extensions: ["toml", "json"] }] });
     if (!path) return;
@@ -940,6 +969,7 @@ export class Store {
       const r = this.bakeResults[key];
       return r ? { ...r, key, label: this.bakeSelected.replace(/_/g, " ") } : null;
     }
+    if (this.workspace === "sky") return this.sky.current();
     const doc = this.material;
     if (!doc) return null;
     if (this.selected === "tiling" || this.selected === "source") {
@@ -1102,6 +1132,10 @@ export class Store {
     const cancelled = !d.ok && d.error?.code === "cancelled";
     if (d.tag === "graph") {
       this.graph.onDone(d);
+      return;
+    }
+    if (d.tag === "sky-preview" || d.tag === "sky-refine") {
+      this.sky.onDone(d);
       return;
     }
     if (d.tag === "batch" && this.batch?.job === d.job) {

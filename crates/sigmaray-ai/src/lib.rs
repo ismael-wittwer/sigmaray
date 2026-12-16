@@ -10,6 +10,7 @@ pub mod manager;
 pub mod providers;
 pub mod runtime;
 pub mod seam;
+pub mod sky;
 
 use std::sync::Arc;
 

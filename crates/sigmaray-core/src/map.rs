@@ -30,6 +30,9 @@ pub enum MapKind {
     Packed,
     SeamError,
     Depth,
+    // A sky or environment map (equirectangular, cube map, mirror ball or angular map). A doc
+    // comment here would turn the JSON schema's plain `enum` into a `oneOf`.
+    Environment,
 }
 
 impl MapKind {
@@ -56,6 +59,7 @@ impl MapKind {
         MapKind::Packed,
         MapKind::SeamError,
         MapKind::Depth,
+        MapKind::Environment,
     ];
 
     pub fn as_str(self) -> &'static str {
@@ -82,12 +86,13 @@ impl MapKind {
             MapKind::Packed => "packed",
             MapKind::SeamError => "seam_error",
             MapKind::Depth => "depth",
+            MapKind::Environment => "environment",
         }
     }
 
     /// Whether the map stores color (and thus is sRGB-encoded in 8/16-bit files).
     pub fn is_color(self) -> bool {
-        matches!(self, MapKind::BaseColor | MapKind::Albedo | MapKind::VertexColor | MapKind::MaterialId)
+        matches!(self, MapKind::BaseColor | MapKind::Albedo | MapKind::VertexColor | MapKind::MaterialId | MapKind::Environment)
     }
 
     pub fn color_space(self) -> ColorSpace {
@@ -98,7 +103,7 @@ impl MapKind {
     pub fn default_bit_depth(self) -> BitDepth {
         match self {
             MapKind::Height | MapKind::Normal | MapKind::ObjectNormal | MapKind::BentNormal => BitDepth::U16,
-            MapKind::Displacement | MapKind::Position | MapKind::Depth => BitDepth::F32,
+            MapKind::Displacement | MapKind::Position | MapKind::Depth | MapKind::Environment => BitDepth::F32,
             _ => BitDepth::U8,
         }
     }

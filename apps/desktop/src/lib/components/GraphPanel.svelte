@@ -84,6 +84,9 @@
     {#if app.graphOutputDir}
       <button class="folder" onclick={() => app.exportGraph(true)} title="Change the export folder"><Icon name="folder" size={14} /><span>{app.graphOutputDir}</span></button>
     {/if}
+    {#if g.cloud.length}
+      <button class="btn wide" onclick={() => g.runCloud()} title="Live previews skip cloud nodes. This runs them once, after asking."><Icon name="cloud" /> Run {g.cloud.length} cloud {g.cloud.length === 1 ? "node" : "nodes"}</button>
+    {/if}
     <div class="two">
       <button class="btn" onclick={() => app.saveRecipe()} disabled={!g.doc}><Icon name="download" /> Save recipe</button>
       <button class="btn" onclick={() => app.copyRecipe()} disabled={!g.doc} title="Copy the recipe as TOML for the CLI or an agent"><Icon name="copy" /> Copy</button>

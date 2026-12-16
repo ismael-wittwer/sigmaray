@@ -1,17 +1,34 @@
 # Cloud AI with your own key (BYOK)
 
-Everything in Sigmaray runs locally by default. Two ops can call a cloud image model instead,
+Everything in Sigmaray runs locally by default. These ops can call a cloud image model instead,
 using an API key you provide:
 
-| Op | What it does |
-|---|---|
-| `seamless.cloud` | Offsets the texture by half a tile and has the model repaint the seam cross |
-| `ai.cloud_inpaint` | Repaints the white area of a mask |
+| Op | What it does | Calls per run |
+|---|---|---|
+| `seamless.cloud` | Offsets the texture by half a tile and has the model repaint the seam cross | 1 |
+| `ai.cloud_inpaint` | Repaints the white area of a mask | 1 |
+| `sky.cloud` | Paints a full 360° sky around a photo, or repairs a panorama's seam and poles, one perspective view at a time ([Skies](sky.md)) | up to `max_calls` (default 12) |
+| `albedo.delight` | With `provider` set, the model removes baked lighting instead of the algorithmic pass | 1 |
 
 Cloud calls only happen when you name a provider (`--provider openai`); no op picks one for you.
-The image is sent to that provider and the call may cost money. Every run reports a `usage`
-output with the provider, model, number of calls and an estimated cost in USD. Pixels outside
-the mask (or seam band) are always restored from the original, whatever the model returns.
+The image is sent to that provider and the call may cost money. Ops that can make more than one
+call take `max_calls` and stop before the first call when the work would need more, so a run never
+costs more than `max_calls` times the provider's price. Runs report a `usage` output with the
+provider, model, number of calls and an estimated cost in USD. Pixels outside the mask (or seam
+band) are always restored from the original, whatever the model returns.
+
+All of these ops go through one shared connection in the generator SDK (`CloudCall` in
+`sigmaray-sdk`), which enforces the explicit provider, the call budget, progress, cancellation and
+the `usage` report. [Plugins](../extending.md) that send pixels to a provider should use it too.
+
+## In the desktop app
+
+Any cloud step, whether in a material (**Make tileable** with **Cloud AI**, or the albedo with a
+provider set), a node graph or the Sky workspace, is left out of the live previews. The maps and
+nodes that don't depend on it keep updating; the ones that do wait until you press **Run with
+cloud steps** (in the graph, **Run N cloud nodes**). Before anything is sent, a dialog lists each cloud
+step with its provider and the most calls it can make, and the estimated total cost. Exporting and
+batch runs ask the same way. A step without a provider asks you to choose one instead of running.
 
 ## Providers
 

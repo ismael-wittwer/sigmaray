@@ -86,7 +86,8 @@ impl Media {
 
     /// Serve `/{route}/...`. Routes:
     /// `src/{id}` and `img/{job}/{key}` (8-bit PNG for display), `thumbsrc/{id}` and `thumb/{job}/{key}` (small PNG), `raw/{job}/{key}` and `rawsrc/{id}`
-    /// (16-bit first channel with a `u32 width, u32 height` header), `mesh/{id}`, `file/{id}`.
+    /// (16-bit first channel with a `u32 width, u32 height` header), `hdr/{job}/{key}` and `hdrsrc/{id}` (Radiance HDR, for sky previews),
+    /// `mesh/{id}`, `file/{id}`.
     pub fn serve(&self, path: &str) -> Response {
         let parts: Vec<String> = path.trim_start_matches('/').split('/').map(percent_decode).collect();
         let cache_key = parts.join("/");
@@ -101,6 +102,8 @@ impl Media {
             [r, id] if r == "rawsrc" => self.source(id).map(|s| raw16(&s.value)),
             [r, job, key] if r == "img" => self.value(job, key).map(|v| png(&v)),
             [r, job, key] if r == "raw" => self.value(job, key).map(|v| raw16(&v)),
+            [r, id] if r == "hdrsrc" => self.source(id).map(|s| hdr(&s.value)),
+            [r, job, key] if r == "hdr" => self.value(job, key).map(|v| hdr(&v)),
             [r, id] if r == "mesh" => self.source(id).map(|s| match &s.value {
                 Value::Mesh(m) => Ok(mesh_buffer(m)),
                 _ => Err("not a mesh".to_string()),
@@ -162,6 +165,12 @@ fn raw16(v: &Value) -> Result<Vec<u8>, String> {
         out.extend_from_slice(&((px[0].clamp(0.0, 1.0) * 65535.0).round() as u16).to_le_bytes());
     }
     Ok(out)
+}
+
+/// Linear RGB with values above 1 kept, so sky previews light the scene like the real map.
+fn hdr(v: &Value) -> Result<Vec<u8>, String> {
+    let img = imgproc::fit_within(as_image(v)?, DISPLAY_MAX, Wrap::Repeat);
+    sigmaray_io::encode(&img, sigmaray_io::ImageFormat::Hdr, sigmaray_core::BitDepth::F32, 0).map_err(|e| e.to_string())
 }
 
 /// `SRM1`, vertex count, triangle count, flags (1 = UVs), then positions, normals, UVs and indices.
@@ -233,6 +242,9 @@ mod tests {
         let raw = media.serve("/raw/j1/n.height");
         assert_eq!(raw.body.len(), 8 + 4 * 2 * 2);
         assert_eq!(&raw.body[0..4], &4u32.to_le_bytes());
+        let hdr = media.serve("/hdr/j1/n.height");
+        assert_eq!(hdr.status, 200);
+        assert!(hdr.body.starts_with(b"#?RADIANCE"));
         assert_eq!(media.serve("/img/j9/x").status, 404);
         assert_eq!(media.serve("/nope").status, 400);
     }

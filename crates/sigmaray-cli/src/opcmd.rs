@@ -161,7 +161,7 @@ pub fn build(g: &dyn Generator) -> (Command, OpFlags) {
             "Output ports to write [default: all image outputs: {}]",
             d.outputs.iter().filter(|o| o.ty == PortType::Image).map(|o| o.name.as_str()).collect::<Vec<_>>().join(", ")
         )))
-        .arg(Arg::new("ext").long("ext").value_name("EXT").help("File format: png, jpg, tif, exr, tga, webp, bmp, dds [default: per map kind]"))
+        .arg(Arg::new("ext").long("ext").value_name("EXT").help("File format: png, jpg, tif, exr, hdr, tga, webp, bmp, dds [default: per map kind]"))
         .arg(Arg::new("bit-depth").long("bit-depth").value_parser(["8", "16", "32"]).help("Bit depth [default: per map kind]"))
         .arg(Arg::new("name").long("name").value_name("NAME").help("Base file name for {name} [default: input file stem]"))
         .arg(Arg::new("template").long("template").value_name("TPL").help("File name template; {name}, {port}, {kind}, {ext} [default: {name}_{port}.{ext}]"))

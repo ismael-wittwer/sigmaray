@@ -1,7 +1,8 @@
 //! `ai.*` generators against a fake inference backend, so they run without downloads or ONNX.
 
+use std::cell::Cell;
 use std::path::Path;
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 
 use sigmaray_ai::{AiServices, Catalog, CloudProviders, InferenceBackend, KeyStore, ModelManager};
 use sigmaray_core::{ColorSpace, Error, Image, MapKind, Result};
@@ -66,7 +67,11 @@ fn services(dir: &Path) -> Arc<dyn Services> {
 /// A cloud provider that paints everything red at twice the requested size.
 struct FakeProvider;
 
-static LAST_CLOUD_SIZE: Mutex<Option<(u32, u32)>> = Mutex::new(None);
+thread_local! {
+    /// Size of the last request made from this test's thread, and the number of requests.
+    static LAST_CLOUD_SIZE: Cell<Option<(u32, u32)>> = const { Cell::new(None) };
+    static CLOUD_CALLS: Cell<u32> = const { Cell::new(0) };
+}
 
 impl Provider for FakeProvider {
     fn info(&self) -> ProviderInfo {
@@ -84,7 +89,8 @@ impl Provider for FakeProvider {
     fn edit_image(&self, req: &ImageEditRequest, api_key: &str) -> Result<Image> {
         assert_eq!(api_key, "fake-key-1234");
         assert!(req.mask.is_some());
-        *LAST_CLOUD_SIZE.lock().unwrap() = Some(req.image.dims());
+        LAST_CLOUD_SIZE.set(Some(req.image.dims()));
+        CLOUD_CALLS.set(CLOUD_CALLS.get() + 1);
         let (w, h) = req.image.dims();
         Ok(Image::filled(w * 2, h * 2, 3, &[1.0, 0.0, 0.0]).with_color_space(ColorSpace::Srgb))
     }
@@ -113,7 +119,7 @@ fn ai_generators_pass_conformance() {
     }
     // Cloud ops refuse to run without an explicit provider, so only their contract is checked here.
     let static_opts = Options { static_only: true, ..Default::default() };
-    for op in ["ai.cloud_inpaint", "seamless.cloud"] {
+    for op in ["ai.cloud_inpaint", "seamless.cloud", "sky.cloud"] {
         testing::assert_conformance(reg.get(op).unwrap().as_ref(), &static_opts);
     }
 }
@@ -232,9 +238,13 @@ fn ai_seam_fill_only_repaints_the_seam_cross() {
 fn cloud_ops_require_an_explicit_provider() {
     let dir = tempfile::tempdir().unwrap();
     let svc = services(dir.path());
-    let err = run(&svc, "seamless.cloud", Ports::single("image", checker(32)), serde_json::json!({})).unwrap_err();
-    assert!(matches!(err, Error::InvalidParams(_)), "{err}");
-    assert!(err.to_string().contains("fake (key set)"), "{err}");
+    for op in ["seamless.cloud", "ai.cloud_inpaint", "sky.cloud"] {
+        let mut inputs = Ports::single("image", checker(32));
+        inputs.insert("mask", Image::filled(32, 32, 1, &[1.0]));
+        let err = run(&svc, op, inputs, serde_json::json!({})).unwrap_err();
+        assert!(matches!(err, Error::InvalidParams(_)), "{op}: {err}");
+        assert!(err.to_string().contains("fake (key set)"), "{op}: {err}");
+    }
 }
 
 #[test]
@@ -265,11 +275,70 @@ fn cloud_seamless_sends_a_bounded_image_and_only_changes_the_band() {
     let svc = services(dir.path());
     let img = checker(128);
     let out = run(&svc, "seamless.cloud", Ports::single("image", img.clone()), serde_json::json!({"provider": "fake", "max_size": 64, "band": 0.1})).unwrap();
-    assert_eq!(*LAST_CLOUD_SIZE.lock().unwrap(), Some((64, 64)));
+    assert_eq!(LAST_CLOUD_SIZE.get(), Some((64, 64)));
     let o = out.image("image").unwrap();
     assert_eq!(o.dims(), (128, 128));
     // The band is only 3 px wide at the 64 px request size, so resampling softens it a little.
     assert!(o.pixel(0, 50)[0] > 0.9 && o.pixel(0, 50)[1] < 0.15, "seam pixel {:?}", o.pixel(0, 50));
     assert_eq!(o.pixel(64, 64), img.pixel(64, 64));
     assert!(out.get("usage").is_some());
+}
+
+fn usage(out: &Ports) -> serde_json::Value {
+    let Some(sigmaray_sdk::Value::Json(u)) = out.get("usage") else { panic!("no usage") };
+    u.clone()
+}
+
+#[test]
+fn cloud_sky_paints_around_a_photo_view_by_view() {
+    let dir = tempfile::tempdir().unwrap();
+    let svc = services(dir.path());
+    CLOUD_CALLS.set(0);
+    let photo = checker(64);
+    let out = run(&svc, "sky.cloud", Ports::single("image", photo), serde_json::json!({"provider": "fake", "view_size": 256, "width": 256})).unwrap();
+    let img = out.image("image").unwrap();
+    let mask = out.image("mask").unwrap();
+    assert_eq!((img.dims(), img.kind), ((256, 128), MapKind::Environment));
+    assert_eq!(LAST_CLOUD_SIZE.get(), Some((256, 256)));
+    // The photo stays in the middle, everything else (the back, the poles) is painted.
+    assert_eq!(mask.get(128, 64, 0), 0.0);
+    assert_eq!(mask.get(0, 64, 0), 1.0);
+    let back = img.pixel(0, 64);
+    assert!(back[0] > 0.99 && back[1] < 0.01, "{back:?}");
+    assert!(img.pixel(128, 0)[0] > 0.99, "zenith painted");
+    let u = usage(&out);
+    let calls = u["calls"].as_u64().unwrap();
+    assert_eq!(calls, CLOUD_CALLS.get() as u64);
+    assert!((5..=10).contains(&calls), "{calls} calls");
+    assert!((u["estimated_cost_usd"].as_f64().unwrap() - 0.05 * calls as f64).abs() < 1e-9);
+}
+
+#[test]
+fn cloud_sky_stops_before_spending_over_budget() {
+    let dir = tempfile::tempdir().unwrap();
+    let svc = services(dir.path());
+    CLOUD_CALLS.set(0);
+    let err = run(&svc, "sky.cloud", Ports::single("image", checker(64)), serde_json::json!({"provider": "fake", "view_size": 256, "width": 256, "max_calls": 2})).unwrap_err();
+    assert!(matches!(err, Error::InvalidParams(_)), "{err}");
+    assert!(err.to_string().contains("max_calls"), "{err}");
+    assert_eq!(CLOUD_CALLS.get(), 0, "no call was made");
+}
+
+#[test]
+fn cloud_sky_repairs_a_panorama_seam_and_poles_in_hdr() {
+    let dir = tempfile::tempdir().unwrap();
+    let svc = services(dir.path());
+    CLOUD_CALLS.set(0);
+    let pano = Image::from_fn(256, 128, 3, |x, y, px| {
+        let v = if (x / 8 + y / 8) % 2 == 0 { 4.0 } else { 0.5 };
+        px.copy_from_slice(&[v, v, v]);
+    })
+    .with_kind(MapKind::Environment);
+    let out = run(&svc, "sky.cloud", Ports::single("image", pano.clone()), serde_json::json!({"provider": "fake", "view_size": 256})).unwrap();
+    let img = out.image("image").unwrap();
+    assert_eq!(usage(&out)["calls"], 3, "one seam view and two pole views");
+    assert_eq!(img.pixel(128, 64), pano.pixel(128, 64), "known pixels are untouched");
+    // Painted pixels are brought back to the panorama's exposure.
+    let seam = img.pixel(0, 64);
+    assert!(seam[0] > 3.0 && seam[1] < 0.1, "{seam:?}");
 }

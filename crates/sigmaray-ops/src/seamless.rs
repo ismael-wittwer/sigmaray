@@ -721,16 +721,58 @@ fn diffuse_fill(l: &mut Level) {
     }
 }
 
+/// Number of rows or columns that lie entirely in the hole (the width of a seam band).
+fn full_band(l: &Level) -> usize {
+    let hole_rows = (0..l.h).filter(|y| (0..l.w).all(|x| l.hole[y * l.w + x])).count();
+    let hole_cols = (0..l.w).filter(|x| (0..l.h).all(|y| l.hole[y * l.w + x])).count();
+    hole_rows.max(hole_cols)
+}
+
+/// Twice the largest distance from a hole pixel to the nearest known pixel (chessboard metric,
+/// wrapping both axes), so blobs and discs coarsen like bands of the same width.
+fn hole_thickness(l: &Level) -> usize {
+    let (w, h) = (l.w, l.h);
+    let inf = (w + h) as u32;
+    let mut d: Vec<u32> = l.hole.iter().map(|&b| if b { inf } else { 0 }).collect();
+    for _ in 0..2 {
+        for y in 0..h {
+            for x in 0..w {
+                let i = y * w + x;
+                let up = ((y + h - 1) % h) * w;
+                let n = [d[up + (x + w - 1) % w], d[up + x], d[up + (x + 1) % w], d[y * w + (x + w - 1) % w]];
+                d[i] = d[i].min(n.iter().min().unwrap() + 1);
+            }
+        }
+        for y in (0..h).rev() {
+            for x in (0..w).rev() {
+                let i = y * w + x;
+                let down = ((y + 1) % h) * w;
+                let n = [d[down + (x + w - 1) % w], d[down + x], d[down + (x + 1) % w], d[y * w + (x + 1) % w]];
+                d[i] = d[i].min(n.iter().min().unwrap() + 1);
+            }
+        }
+    }
+    let max = d.into_iter().max().unwrap_or(0);
+    if max >= inf { usize::MAX } else { 2 * max as usize }
+}
+
 /// For every pixel, the pixel of the (offset) texture to copy. Non-hole pixels map to themselves.
 fn patchmatch_fill(guide: &Image, hole: Vec<bool>, iters: usize, ctx: &RunContext) -> Result<Vec<(u32, u32)>> {
+    fill_with(guide, hole, iters, ctx, full_band)
+}
+
+/// [`patchmatch_fill`] for holes of any shape (discs, blobs, partial bands). Both axes wrap.
+pub(crate) fn patchmatch_fill_holes(guide: &Image, hole: Vec<bool>, iters: usize, ctx: &RunContext) -> Result<Vec<(u32, u32)>> {
+    fill_with(guide, hole, iters, ctx, hole_thickness)
+}
+
+fn fill_with(guide: &Image, hole: Vec<bool>, iters: usize, ctx: &RunContext, width: fn(&Level) -> usize) -> Result<Vec<(u32, u32)>> {
     let rgb = guide.to_channels(3);
     let mut levels = vec![Level { w: rgb.width() as usize, h: rgb.height() as usize, img: rgb.data().to_vec(), hole }];
     // Coarsen until the hole is only a few patches wide.
     loop {
         let l = levels.last().unwrap();
-        let hole_rows = (0..l.h).filter(|y| (0..l.w).all(|x| l.hole[y * l.w + x])).count();
-        let hole_cols = (0..l.w).filter(|x| (0..l.h).all(|y| l.hole[y * l.w + x])).count();
-        let band = hole_rows.max(hole_cols);
+        let band = width(l);
         if band < (2 * PATCH) as usize || l.w.min(l.h) <= 48 {
             break;
         }
@@ -809,7 +851,7 @@ pub fn cross_mask(w: u32, h: u32, band: f32) -> Vec<bool> {
     (0..h as i64).flat_map(|y| (0..w as i64).map(move |x| (x, y))).map(|(x, y)| (x - cx).abs() < bw || (y - cy).abs() < bh).collect()
 }
 
-fn remap(img: &Image, src: &[(u32, u32)]) -> Image {
+pub(crate) fn remap(img: &Image, src: &[(u32, u32)]) -> Image {
     let ch = img.channels() as usize;
     let mut out = img.clone();
     out.data_mut().par_chunks_mut(ch).enumerate().for_each(|(i, px)| px.copy_from_slice(img.pixel(src[i].0, src[i].1)));

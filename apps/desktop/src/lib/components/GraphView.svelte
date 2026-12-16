@@ -333,7 +333,7 @@
           </header>
           {#if it.thumb}
             <div class="thumb" style:height="{THUMB}px">
-              {#if thumb}<img src={thumb} alt="" draggable="false" />{:else}<span class="faint">{blocked ? "Connect the inputs" : "…"}</span>{/if}
+              {#if thumb}<img src={thumb} alt="" draggable="false" />{:else}<span class="faint">{blocked ? "Connect the inputs" : g.held.has(it.id) ? "Waits for Run cloud nodes" : "…"}</span>{/if}
             </div>
           {/if}
           {#each it.outs as port (port.name)}

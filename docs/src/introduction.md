@@ -14,6 +14,7 @@ What it makes:
 |---|---|
 | A colour photo | albedo (delit), height, normal, ambient occlusion, roughness, metallic, specular, displacement, cavity, curvature, packed ORM |
 | Any texture | a seamless version, by quilting, PatchMatch, histogram-preserving blending, local AI inpainting (LaMa) or a cloud model with your own key |
+| A panorama, cube map, mirror ball or photo | a seamless sky as an equirect, cube map, mirror ball or angular map, HDR kept; photos are extended to the full sphere algorithmically or by a cloud model |
 | A height or normal map | normals (OpenGL or DirectX), height from normals, AO, cavity, curvature |
 | A high-poly and a low-poly mesh | tangent and object-space normals, AO, bent normals, curvature, thickness, position, height, material ID, vertex colour, mask |
 

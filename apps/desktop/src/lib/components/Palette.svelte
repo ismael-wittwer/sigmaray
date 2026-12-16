@@ -28,6 +28,22 @@
       c.push({ id: "batch", title: "Batch a folder…", group: "File", hint: "Apply this material to every image in a folder", run: () => void app.batchFolder() });
       c.push({ id: "material-graph", title: "Edit the material as a node graph", group: "Workspace", run: () => app.materialToGraph() });
     }
+    if (app.sky.doc) {
+      c.push({ id: "sky-export", title: "Export sky", group: "Sky", keys: app.workspace === "sky" ? "Ctrl E" : undefined, run: () => void app.sky.exportSky() });
+      c.push({ id: "sky-export-to", title: "Export sky to a folder…", group: "Sky", run: () => void app.sky.exportSky(true) });
+      c.push({ id: "sky-repair", title: app.sky.doc.repair.enabled ? "Stop repairing the sky" : "Repair the sky's seams and poles", group: "Sky", run: () => app.sky.toggleRepair() });
+      if (app.sky.cloudPending) c.push({ id: "sky-cloud", title: "Run the sky with cloud steps", group: "Sky", run: () => void app.sky.runCloud() });
+    }
+    c.push({
+      id: "sky-open",
+      title: "Make a sky from an image…",
+      group: "Sky",
+      hint: "Panorama, cube map, mirror ball or photo",
+      run: () => {
+        app.setWorkspace("sky");
+        void app.openDialog("image");
+      },
+    });
     if (app.workspace === "graph") {
       c.push({ id: "graph-new", title: "New node graph", group: "Graph", run: () => app.graph.newGraph() });
       if (app.graph.doc) {
@@ -35,11 +51,12 @@
         c.push({ id: "graph-tidy", title: "Tidy the layout", group: "Graph", run: () => app.graph.tidy() });
       }
     }
-    if (mat || app.bake.low || app.graph.doc) {
+    if (mat || app.bake.low || app.graph.doc || app.sky.doc) {
       c.push({ id: "save-recipe", title: "Save as recipe", group: "File", keys: "Ctrl S", hint: "Re-run it later with sigmaray run", run: () => void app.saveRecipe() });
       c.push({ id: "copy-recipe", title: "Copy recipe", group: "File", hint: "TOML for the CLI or an agent", run: () => void app.copyRecipe() });
     }
     c.push({ id: "ws-material", title: "Go to Material", group: "Workspace", run: () => app.setWorkspace("material") });
+    c.push({ id: "ws-sky", title: "Go to Sky", group: "Workspace", hint: "Seamless skies and projection conversion", run: () => app.setWorkspace("sky") });
     c.push({ id: "ws-bake", title: "Go to Bake", group: "Workspace", run: () => app.setWorkspace("bake") });
     c.push({ id: "ws-graph", title: "Go to Graph", group: "Workspace", hint: "Edit any recipe as a node graph", run: () => app.setWorkspace("graph") });
     c.push({ id: "ws-models", title: "Go to Models & keys", group: "Workspace", run: () => app.setWorkspace("models") });

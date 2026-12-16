@@ -161,6 +161,7 @@ export const IMAGE_FORMATS: { id: ImageFormat; label: string; depths: BitDepth[]
   { id: "tga", label: "TGA", depths: ["8"] },
   { id: "tiff", label: "TIFF", depths: ["8", "16"] },
   { id: "exr", label: "OpenEXR", depths: ["32"] },
+  { id: "hdr", label: "Radiance HDR", depths: ["32"] },
   { id: "jpg", label: "JPEG", depths: ["8"] },
   { id: "webp", label: "WebP", depths: ["8"] },
   { id: "bmp", label: "BMP", depths: ["8"] },
@@ -168,7 +169,7 @@ export const IMAGE_FORMATS: { id: ImageFormat; label: string; depths: BitDepth[]
 ];
 
 /** Extension written for each format (matches the engine's `ImageFormat::extension`). */
-export const FORMAT_EXT: Record<ImageFormat, string> = { png: "png", jpg: "jpg", tiff: "tif", exr: "exr", tga: "tga", bmp: "bmp", webp: "webp", dds: "dds" };
+export const FORMAT_EXT: Record<ImageFormat, string> = { png: "png", jpg: "jpg", tiff: "tif", exr: "exr", hdr: "hdr", tga: "tga", bmp: "bmp", webp: "webp", dds: "dds" };
 
 /** The output path template and bit depth for one map; `{name}` is left for the engine. */
 export function presetFile(preset: ExportPreset | undefined, map: MapId): { path: string; bit_depth?: BitDepth } {

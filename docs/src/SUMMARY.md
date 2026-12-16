@@ -12,6 +12,7 @@
 # Guides
 
 - [Seamless textures](guides/seamless.md)
+- [Skies and environment maps](guides/sky.md)
 - [Baking](guides/baking.md)
 - [Local AI models](guides/models.md)
 - [Cloud AI with your own key](guides/byok.md)

@@ -9,6 +9,7 @@ pub mod normal;
 pub mod occlusion;
 pub mod pack;
 pub mod seamless;
+pub mod sky;
 pub mod utility;
 
 /// Reference this from the host binary so the linker keeps the generator registrations.

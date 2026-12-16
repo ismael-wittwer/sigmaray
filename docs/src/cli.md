@@ -101,6 +101,7 @@ With `--json` the result goes to stdout as one JSON document and logs go to stde
 | `sigmaray openapi` | OpenAPI 3.1 document of the HTTP API |
 | `sigmaray docs ops`, `docs models` | Regenerate the reference pages |
 | `sigmaray tiling-check image.png` | Seam score, 3×3 preview and seam heatmap |
+| `sigmaray sky image --to cube` | Seamless sky from a panorama, cube map, mirror ball or photo ([guide](guides/sky.md)) |
 
 `--device gpu|cpu` (or `SIGMARAY_DEVICE`) forces the compute device; the default uses the GPU when
 there is one.

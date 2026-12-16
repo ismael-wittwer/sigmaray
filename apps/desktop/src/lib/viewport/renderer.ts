@@ -44,6 +44,14 @@ export interface ViewInfo {
   pixel: [number, number] | null;
 }
 
+/** An equirect panorama shown around the scene; `hdr` loads Radiance HDR instead of an sRGB image. */
+export interface SkySpec {
+  url: string;
+  hdr: boolean;
+}
+
+export type BallKind = "chrome" | "matte" | "none";
+
 const MAX_TEXTURES = 48;
 
 export class ViewportRenderer {
@@ -72,6 +80,14 @@ export class ViewportRenderer {
   private meshUrl: string | null = null;
   private pmrem: THREE.PMREMGenerator;
   private envs = new Map<string, THREE.Texture>();
+  /** The lighting picked in the menu; a sky replaces it while one is shown. */
+  private namedEnv: THREE.Texture | null = null;
+  private skyUrl: string | null = null;
+  private sky: { background: THREE.Texture; environment: THREE.Texture } | null = null;
+  private balls: Record<Exclude<BallKind, "none">, THREE.Material> = {
+    chrome: new THREE.MeshStandardMaterial({ color: 0xffffff, metalness: 1, roughness: 0.03 }),
+    matte: new THREE.MeshStandardMaterial({ color: 0xd0d0d0, metalness: 0, roughness: 1 }),
+  };
 
   private textures = new Map<string, Promise<THREE.Texture>>();
   private textureOrder: string[] = [];
@@ -278,8 +294,53 @@ export class ViewportRenderer {
         return;
       }
     }
-    this.scene.environment = tex;
+    this.namedEnv = tex;
+    if (!this.skyUrl) this.scene.environment = tex;
     this.request();
+  }
+
+  /** Surround the scene with a sky that also lights a probe ball; null goes back to the material preview. */
+  async setSky(spec: SkySpec | null, ball: BallKind = "chrome") {
+    this.mesh.visible = !spec || ball !== "none";
+    this.mesh.material = spec && ball !== "none" ? this.balls[ball] : this.material;
+    this.camera.fov = spec ? 55 : 32;
+    this.camera.updateProjectionMatrix();
+    const url = spec?.url ?? null;
+    if (url === this.skyUrl) {
+      this.request();
+      return;
+    }
+    this.skyUrl = url;
+    if (!spec) {
+      this.disposeSky();
+      this.scene.background = null;
+      this.scene.environment = this.namedEnv;
+      this.request();
+      return;
+    }
+    try {
+      const tex = spec.hdr ? await new HDRLoader().loadAsync(spec.url) : await new THREE.TextureLoader().loadAsync(spec.url);
+      if (this.disposed || this.skyUrl !== url) {
+        tex.dispose();
+        return;
+      }
+      tex.mapping = THREE.EquirectangularReflectionMapping;
+      if (!spec.hdr) tex.colorSpace = THREE.SRGBColorSpace;
+      const environment = this.pmrem.fromEquirectangular(tex).texture;
+      this.disposeSky();
+      this.sky = { background: tex, environment };
+      this.scene.background = tex;
+      this.scene.environment = environment;
+      this.request();
+    } catch (e) {
+      if (this.skyUrl === url) this.onError(`Couldn't show the sky: ${e}`);
+    }
+  }
+
+  private disposeSky() {
+    this.sky?.background.dispose();
+    this.sky?.environment.dispose();
+    this.sky = null;
   }
 
   fit() {
@@ -314,6 +375,8 @@ export class ViewportRenderer {
     for (const p of this.textures.values()) void p.then((t) => t.dispose()).catch(() => {});
     for (const g of this.shapes.values()) g.dispose();
     for (const e of this.envs.values()) e.dispose();
+    this.disposeSky();
+    for (const m of Object.values(this.balls)) m.dispose();
     this.pmrem.dispose();
     this.renderer.dispose();
   }

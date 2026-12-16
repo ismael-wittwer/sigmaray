@@ -2973,7 +2973,8 @@
                           "mask",
                           "packed",
                           "seam_error",
-                          "depth"
+                          "depth",
+                          "environment"
                         ],
                         "default": "mask"
                       }
@@ -8199,6 +8200,1735 @@
         }
       }
     },
+    "/v1/ops/sky.check/run": {
+      "post": {
+        "summary": "Sky: seam check",
+        "description": "Measures how seamless a sky map is. `score` is the seam-to-interior contrast ratio of the 360 degree seam (equirect) or the worst cube edge: about 1 is seamless, above 2 is visible. The report also rates the poles (0 = clean, above 0.15 = pinched or smeared).\n\nExample (Is this panorama seamless?): `sigmaray sky.check pano.hdr --json`",
+        "operationId": "run_sky_check",
+        "tags": [
+          "sky"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "inputs"
+                ],
+                "properties": {
+                  "inputs": {
+                    "type": "object",
+                    "properties": {
+                      "image": {
+                        "type": "string",
+                        "description": "Image file path (environment)"
+                      }
+                    },
+                    "required": [
+                      "image"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "params": {
+                    "title": "CheckParams",
+                    "type": "object",
+                    "properties": {
+                      "projection": {
+                        "description": "Projection of `image`.",
+                        "oneOf": [
+                          {
+                            "type": "string",
+                            "enum": [
+                              "equirect",
+                              "cube"
+                            ]
+                          },
+                          {
+                            "description": "Cube layouts (cross, strip, 3x2 grid) are cube maps; anything else is equirect.",
+                            "type": "string",
+                            "const": "auto"
+                          }
+                        ],
+                        "default": "auto"
+                      },
+                      "layout": {
+                        "description": "Cube layout of `image` when it is a cube map.",
+                        "oneOf": [
+                          {
+                            "type": "string",
+                            "enum": [
+                              "horizontal_cross",
+                              "vertical_cross",
+                              "strip",
+                              "vertical_strip",
+                              "grid"
+                            ]
+                          },
+                          {
+                            "description": "Detect from the aspect ratio.",
+                            "type": "string",
+                            "const": "auto"
+                          }
+                        ],
+                        "default": "auto"
+                      }
+                    }
+                  },
+                  "output_dir": {
+                    "type": "string",
+                    "description": "Directory for written files (default: next to the first input)"
+                  },
+                  "outputs": {
+                    "type": "array",
+                    "items": {
+                      "enum": [
+                        "heatmap",
+                        "score",
+                        "report"
+                      ]
+                    },
+                    "description": "Output ports to write (default: all image outputs)"
+                  },
+                  "template": {
+                    "type": "string",
+                    "description": "File name template with {name}, {port}, {kind}, {ext}"
+                  },
+                  "format": {
+                    "type": "string",
+                    "description": "File extension override: png, jpg, tif, exr, tga, webp, dds"
+                  },
+                  "bit_depth": {
+                    "enum": [
+                      "8",
+                      "16",
+                      "32"
+                    ]
+                  },
+                  "name": {
+                    "type": "string"
+                  },
+                  "seed": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "dry_run": {
+                    "type": "boolean",
+                    "default": false,
+                    "description": "Validate and plan only"
+                  },
+                  "overwrite": {
+                    "enum": [
+                      "error",
+                      "replace",
+                      "skip"
+                    ],
+                    "default": "error"
+                  },
+                  "async": {
+                    "type": "boolean",
+                    "default": false,
+                    "description": "Return a job id immediately instead of waiting"
+                  },
+                  "preview_size": {
+                    "type": "integer",
+                    "description": "Fast preview at this size; nothing is written"
+                  },
+                  "return_images": {
+                    "type": "boolean",
+                    "default": false,
+                    "description": "Include base64 PNG thumbnails of outputs"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Run summary (or `{job}` when async)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RunSummary"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid params or input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or wrong bearer token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Output exists",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Op failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Model, plugin or provider unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/ops/sky.cloud/run": {
+      "post": {
+        "summary": "Sky: cloud AI (BYOK)",
+        "description": "Paints a full 360 degree sky around a photo, or repairs a panorama, with a cloud image model using your own API key. The sphere is completed one overlapping perspective view at a time (a horizon ring, then zenith and nadir), each view one provider call within `max_calls`. Known pixels are kept exactly; see `usage` for the cost estimate.\n\nExample (Paint a sky panorama around a photo): `sigmaray sky.cloud beach.jpg --provider openai --fov 75 -o out/`\n\nExample (Repair the seam and poles of a panorama): `sigmaray sky.cloud pano.jpg --provider stability --source panorama -o out/`",
+        "operationId": "run_sky_cloud",
+        "tags": [
+          "sky"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "inputs"
+                ],
+                "properties": {
+                  "inputs": {
+                    "type": "object",
+                    "properties": {
+                      "image": {
+                        "type": "string",
+                        "description": "Image file path (environment). Photo or equirect panorama"
+                      },
+                      "mask": {
+                        "type": "string",
+                        "description": "Image file path (mask). Panorama: white = paint (same size as image)"
+                      }
+                    },
+                    "required": [
+                      "image"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "params": {
+                    "title": "CloudSkyParams",
+                    "type": "object",
+                    "properties": {
+                      "provider": {
+                        "description": "BYOK provider id (see `sigmaray keys list`). Required: cloud calls are never made implicitly.",
+                        "type": "string",
+                        "default": "",
+                        "x-ui": {
+                          "widget": "provider"
+                        }
+                      },
+                      "prompt": {
+                        "description": "Instruction for every view. Describing the scene helps.",
+                        "type": "string",
+                        "default": "Fill the masked area so it continues the picture seamlessly: same place, sky, lighting, weather and camera style, with a consistent horizon and perspective. No text, borders or people.",
+                        "x-ui": {
+                          "widget": "textarea"
+                        }
+                      },
+                      "model": {
+                        "description": "Provider model. Empty = the provider's default.",
+                        "type": "string",
+                        "default": ""
+                      },
+                      "source": {
+                        "oneOf": [
+                          {
+                            "description": "2:1 images are panoramas, anything else is a photo.",
+                            "type": "string",
+                            "const": "auto"
+                          },
+                          {
+                            "description": "A normal photo: placed with `fov`, `pitch` and `yaw`, everything around it is painted.",
+                            "type": "string",
+                            "const": "photo"
+                          },
+                          {
+                            "description": "An equirect panorama: the white area of `mask` is painted, or without a mask the 360 degree seam and the poles.",
+                            "type": "string",
+                            "const": "panorama"
+                          }
+                        ],
+                        "description": "What `image` is.",
+                        "default": "auto"
+                      },
+                      "fov": {
+                        "description": "Photo: horizontal field of view in degrees.",
+                        "type": "number",
+                        "format": "float",
+                        "minimum": 10.0,
+                        "maximum": 170.0,
+                        "default": 70.0,
+                        "x-ui": {
+                          "group": "Photo"
+                        }
+                      },
+                      "pitch": {
+                        "description": "Photo: camera tilt in degrees, positive when looking up.",
+                        "type": "number",
+                        "format": "float",
+                        "minimum": -60.0,
+                        "maximum": 60.0,
+                        "default": 0.0,
+                        "x-ui": {
+                          "group": "Photo"
+                        }
+                      },
+                      "yaw": {
+                        "description": "Photo: where the photo lands, in degrees around from the panorama centre.",
+                        "type": "number",
+                        "format": "float",
+                        "minimum": -180.0,
+                        "maximum": 180.0,
+                        "default": 0.0,
+                        "x-ui": {
+                          "group": "Photo"
+                        }
+                      },
+                      "repair": {
+                        "description": "Panorama without a mask: half-width of the repainted seam band and radius of the pole caps, in degrees.",
+                        "type": "number",
+                        "format": "float",
+                        "minimum": 1.0,
+                        "maximum": 45.0,
+                        "default": 6.0,
+                        "x-ui": {
+                          "group": "Panorama"
+                        }
+                      },
+                      "width": {
+                        "description": "Output width in pixels (the height is half). 0 = automatic.",
+                        "type": "integer",
+                        "format": "uint32",
+                        "minimum": 0,
+                        "maximum": 16384,
+                        "default": 0
+                      },
+                      "view_size": {
+                        "description": "Size of each request in pixels.",
+                        "type": "integer",
+                        "format": "uint32",
+                        "minimum": 256,
+                        "maximum": 2048,
+                        "default": 1024,
+                        "x-ui": {
+                          "group": "Cloud"
+                        }
+                      },
+                      "view_fov": {
+                        "description": "Field of view of each request in degrees.",
+                        "type": "number",
+                        "format": "float",
+                        "minimum": 60.0,
+                        "maximum": 120.0,
+                        "default": 90.0,
+                        "x-ui": {
+                          "group": "Cloud"
+                        }
+                      },
+                      "max_calls": {
+                        "description": "Most provider calls this run may make; it fails before the first call if it would need more.",
+                        "type": "integer",
+                        "format": "uint32",
+                        "minimum": 1,
+                        "maximum": 32,
+                        "default": 12,
+                        "x-ui": {
+                          "group": "Cloud"
+                        }
+                      }
+                    }
+                  },
+                  "output_dir": {
+                    "type": "string",
+                    "description": "Directory for written files (default: next to the first input)"
+                  },
+                  "outputs": {
+                    "type": "array",
+                    "items": {
+                      "enum": [
+                        "image",
+                        "mask",
+                        "usage"
+                      ]
+                    },
+                    "description": "Output ports to write (default: all image outputs)"
+                  },
+                  "template": {
+                    "type": "string",
+                    "description": "File name template with {name}, {port}, {kind}, {ext}"
+                  },
+                  "format": {
+                    "type": "string",
+                    "description": "File extension override: png, jpg, tif, exr, tga, webp, dds"
+                  },
+                  "bit_depth": {
+                    "enum": [
+                      "8",
+                      "16",
+                      "32"
+                    ]
+                  },
+                  "name": {
+                    "type": "string"
+                  },
+                  "seed": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "dry_run": {
+                    "type": "boolean",
+                    "default": false,
+                    "description": "Validate and plan only"
+                  },
+                  "overwrite": {
+                    "enum": [
+                      "error",
+                      "replace",
+                      "skip"
+                    ],
+                    "default": "error"
+                  },
+                  "async": {
+                    "type": "boolean",
+                    "default": false,
+                    "description": "Return a job id immediately instead of waiting"
+                  },
+                  "preview_size": {
+                    "type": "integer",
+                    "description": "Fast preview at this size; nothing is written"
+                  },
+                  "return_images": {
+                    "type": "boolean",
+                    "default": false,
+                    "description": "Include base64 PNG thumbnails of outputs"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Run summary (or `{job}` when async)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RunSummary"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid params or input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or wrong bearer token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Output exists",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Op failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Model, plugin or provider unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/ops/sky.convert/run": {
+      "post": {
+        "summary": "Sky: convert projection",
+        "description": "Reprojects a sky or environment map between equirectangular (2:1), cube map (cross, strip or 3x2 grid, or six separate faces), mirror ball and angular map. Values are resampled in their own colour space, so HDR maps stay HDR.\n\nExample (Equirect HDRI to a cube cross): `sigmaray sky.convert sky.hdr --to cube -o out/`\n\nExample (Mirror ball photo to a 4K panorama): `sigmaray sky.convert ball.jpg --from mirror_ball --size 4096 -o out/`\n\nExample (Six faces to an equirect): `sigmaray sky.convert --px px.png --nx nx.png --py py.png --ny ny.png --pz pz.png --nz nz.png -o out/`",
+        "operationId": "run_sky_convert",
+        "tags": [
+          "sky"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [],
+                "properties": {
+                  "inputs": {
+                    "type": "object",
+                    "properties": {
+                      "image": {
+                        "type": "string",
+                        "description": "Image file path (environment). Sky map in any supported projection"
+                      },
+                      "px": {
+                        "type": "string",
+                        "description": "Image file path (environment). +X face (right)"
+                      },
+                      "nx": {
+                        "type": "string",
+                        "description": "Image file path (environment). -X face (left)"
+                      },
+                      "py": {
+                        "type": "string",
+                        "description": "Image file path (environment). +Y face (up)"
+                      },
+                      "ny": {
+                        "type": "string",
+                        "description": "Image file path (environment). -Y face (down)"
+                      },
+                      "pz": {
+                        "type": "string",
+                        "description": "Image file path (environment). +Z face (front)"
+                      },
+                      "nz": {
+                        "type": "string",
+                        "description": "Image file path (environment). -Z face (back)"
+                      }
+                    },
+                    "required": [],
+                    "additionalProperties": false
+                  },
+                  "params": {
+                    "title": "ConvertParams",
+                    "type": "object",
+                    "properties": {
+                      "from": {
+                        "description": "Projection of `image`. Separate face inputs are always read as a cube map.",
+                        "oneOf": [
+                          {
+                            "type": "string",
+                            "enum": [
+                              "equirect",
+                              "cube",
+                              "mirror_ball",
+                              "angular"
+                            ]
+                          },
+                          {
+                            "description": "Guess from the aspect ratio: 2:1 equirect, cross / strip / 3x2 grid cube, 1:1 mirror ball.",
+                            "type": "string",
+                            "const": "auto"
+                          }
+                        ],
+                        "default": "auto"
+                      },
+                      "input_layout": {
+                        "description": "Cube layout of `image` when it is a cube map.",
+                        "oneOf": [
+                          {
+                            "type": "string",
+                            "enum": [
+                              "horizontal_cross",
+                              "vertical_cross",
+                              "strip",
+                              "vertical_strip",
+                              "grid"
+                            ]
+                          },
+                          {
+                            "description": "Detect from the aspect ratio.",
+                            "type": "string",
+                            "const": "auto"
+                          }
+                        ],
+                        "default": "auto"
+                      },
+                      "to": {
+                        "oneOf": [
+                          {
+                            "description": "Latitude-longitude panorama, 2:1.",
+                            "type": "string",
+                            "const": "equirect"
+                          },
+                          {
+                            "description": "Six cube faces in one image (see `layout`).",
+                            "type": "string",
+                            "const": "cube"
+                          },
+                          {
+                            "description": "Photo of a chrome ball, 1:1.",
+                            "type": "string",
+                            "const": "mirror_ball"
+                          },
+                          {
+                            "description": "Angular map / light probe, 1:1.",
+                            "type": "string",
+                            "const": "angular"
+                          }
+                        ],
+                        "description": "Output projection.",
+                        "default": "equirect"
+                      },
+                      "layout": {
+                        "oneOf": [
+                          {
+                            "description": "4x3 cross: +Y on top, -X +Z +X -Z across, -Y below.",
+                            "type": "string",
+                            "const": "horizontal_cross"
+                          },
+                          {
+                            "description": "3x4 cross with -Z at the bottom, upside down.",
+                            "type": "string",
+                            "const": "vertical_cross"
+                          },
+                          {
+                            "description": "6x1 row: +X -X +Y -Y +Z -Z.",
+                            "type": "string",
+                            "const": "strip"
+                          },
+                          {
+                            "description": "1x6 column: +X -X +Y -Y +Z -Z.",
+                            "type": "string",
+                            "const": "vertical_strip"
+                          },
+                          {
+                            "description": "3x2 grid: +X -X +Y over -Y +Z -Z.",
+                            "type": "string",
+                            "const": "grid"
+                          }
+                        ],
+                        "description": "Layout of the cube map image when `to` is `cube`. The faces are also returned separately.",
+                        "default": "horizontal_cross"
+                      },
+                      "size": {
+                        "description": "Output size in pixels: equirect width, cube face size or disc diameter. 0 = keep the input's detail.",
+                        "type": "integer",
+                        "format": "uint32",
+                        "minimum": 0,
+                        "maximum": 16384,
+                        "default": 0
+                      },
+                      "yaw": {
+                        "description": "Turn the sky around the vertical axis, in degrees. Positive values bring what was on the right to the centre.",
+                        "type": "number",
+                        "format": "float",
+                        "minimum": -180.0,
+                        "maximum": 180.0,
+                        "default": 0.0
+                      },
+                      "supersample": {
+                        "description": "Sub-samples per pixel and axis. 0 = automatic (more when the output is smaller than the input).",
+                        "type": "integer",
+                        "format": "uint32",
+                        "minimum": 0,
+                        "maximum": 8,
+                        "default": 0
+                      },
+                      "blind_spot": {
+                        "description": "Mirror ball input: directions within this many degrees of the blind spot behind the ball are marked in `mask`.",
+                        "type": "number",
+                        "format": "float",
+                        "minimum": 0.0,
+                        "maximum": 90.0,
+                        "default": 20.0
+                      }
+                    }
+                  },
+                  "output_dir": {
+                    "type": "string",
+                    "description": "Directory for written files (default: next to the first input)"
+                  },
+                  "outputs": {
+                    "type": "array",
+                    "items": {
+                      "enum": [
+                        "image",
+                        "mask",
+                        "px",
+                        "nx",
+                        "py",
+                        "ny",
+                        "pz",
+                        "nz"
+                      ]
+                    },
+                    "description": "Output ports to write (default: all image outputs)"
+                  },
+                  "template": {
+                    "type": "string",
+                    "description": "File name template with {name}, {port}, {kind}, {ext}"
+                  },
+                  "format": {
+                    "type": "string",
+                    "description": "File extension override: png, jpg, tif, exr, tga, webp, dds"
+                  },
+                  "bit_depth": {
+                    "enum": [
+                      "8",
+                      "16",
+                      "32"
+                    ]
+                  },
+                  "name": {
+                    "type": "string"
+                  },
+                  "seed": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "dry_run": {
+                    "type": "boolean",
+                    "default": false,
+                    "description": "Validate and plan only"
+                  },
+                  "overwrite": {
+                    "enum": [
+                      "error",
+                      "replace",
+                      "skip"
+                    ],
+                    "default": "error"
+                  },
+                  "async": {
+                    "type": "boolean",
+                    "default": false,
+                    "description": "Return a job id immediately instead of waiting"
+                  },
+                  "preview_size": {
+                    "type": "integer",
+                    "description": "Fast preview at this size; nothing is written"
+                  },
+                  "return_images": {
+                    "type": "boolean",
+                    "default": false,
+                    "description": "Include base64 PNG thumbnails of outputs"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Run summary (or `{job}` when async)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RunSummary"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid params or input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or wrong bearer token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Output exists",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Op failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Model, plugin or provider unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/ops/sky.from_photo/run": {
+      "post": {
+        "summary": "Sky: from photo",
+        "description": "Turns an ordinary photo into a seamless 360 degree equirect sky without AI: the photo is placed around the horizon, the rest of the ring is synthesised from its own patches (or mirrored), and the top and bottom fade into smooth, pinch-free poles. For painted completions use sky.cloud.\n\nExample (Sky panorama from a landscape photo): `sigmaray sky.from_photo landscape.jpg --fov 75 -o out/`",
+        "operationId": "run_sky_from_photo",
+        "tags": [
+          "sky"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "inputs"
+                ],
+                "properties": {
+                  "inputs": {
+                    "type": "object",
+                    "properties": {
+                      "image": {
+                        "type": "string",
+                        "description": "Image file path (base_color). Photo"
+                      }
+                    },
+                    "required": [
+                      "image"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "params": {
+                    "title": "FromPhotoParams",
+                    "type": "object",
+                    "properties": {
+                      "method": {
+                        "oneOf": [
+                          {
+                            "description": "Continue the photo with patches of itself (PatchMatch): natural, no mirror symmetry.",
+                            "type": "string",
+                            "const": "synthesize"
+                          },
+                          {
+                            "description": "Alternate the photo with mirrored copies around the horizon: fastest, but symmetric.",
+                            "type": "string",
+                            "const": "mirror"
+                          }
+                        ],
+                        "description": "How the part of the sphere outside the photo is made.",
+                        "default": "synthesize"
+                      },
+                      "fov": {
+                        "description": "Horizontal field of view of the photo in degrees (a phone's main camera is about 70).",
+                        "type": "number",
+                        "format": "float",
+                        "minimum": 10.0,
+                        "maximum": 270.0,
+                        "default": 70.0
+                      },
+                      "pitch": {
+                        "description": "Camera tilt in degrees; positive when the photo looks up.",
+                        "type": "number",
+                        "format": "float",
+                        "minimum": -60.0,
+                        "maximum": 60.0,
+                        "default": 0.0
+                      },
+                      "yaw": {
+                        "description": "Where the photo lands, in degrees around from the panorama centre.",
+                        "type": "number",
+                        "format": "float",
+                        "minimum": -180.0,
+                        "maximum": 180.0,
+                        "default": 0.0
+                      },
+                      "extend": {
+                        "description": "How far the photo is continued above and below before fading out, as a fraction of its height.",
+                        "type": "number",
+                        "format": "float",
+                        "minimum": 0.0,
+                        "maximum": 1.0,
+                        "default": 0.35
+                      },
+                      "width": {
+                        "description": "Output width in pixels (the height is half). 0 = match the photo's detail.",
+                        "type": "integer",
+                        "format": "uint32",
+                        "minimum": 0,
+                        "maximum": 16384,
+                        "default": 0
+                      }
+                    }
+                  },
+                  "output_dir": {
+                    "type": "string",
+                    "description": "Directory for written files (default: next to the first input)"
+                  },
+                  "outputs": {
+                    "type": "array",
+                    "items": {
+                      "enum": [
+                        "image",
+                        "mask"
+                      ]
+                    },
+                    "description": "Output ports to write (default: all image outputs)"
+                  },
+                  "template": {
+                    "type": "string",
+                    "description": "File name template with {name}, {port}, {kind}, {ext}"
+                  },
+                  "format": {
+                    "type": "string",
+                    "description": "File extension override: png, jpg, tif, exr, tga, webp, dds"
+                  },
+                  "bit_depth": {
+                    "enum": [
+                      "8",
+                      "16",
+                      "32"
+                    ]
+                  },
+                  "name": {
+                    "type": "string"
+                  },
+                  "seed": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "dry_run": {
+                    "type": "boolean",
+                    "default": false,
+                    "description": "Validate and plan only"
+                  },
+                  "overwrite": {
+                    "enum": [
+                      "error",
+                      "replace",
+                      "skip"
+                    ],
+                    "default": "error"
+                  },
+                  "async": {
+                    "type": "boolean",
+                    "default": false,
+                    "description": "Return a job id immediately instead of waiting"
+                  },
+                  "preview_size": {
+                    "type": "integer",
+                    "description": "Fast preview at this size; nothing is written"
+                  },
+                  "return_images": {
+                    "type": "boolean",
+                    "default": false,
+                    "description": "Include base64 PNG thumbnails of outputs"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Run summary (or `{job}` when async)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RunSummary"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid params or input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or wrong bearer token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Output exists",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Op failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Model, plugin or provider unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/ops/sky.make/run": {
+      "post": {
+        "summary": "Make sky",
+        "description": "One step from any input to a seamless sky: photos are extended to a full sphere (sky.from_photo), projected maps are repaired (sky.seamless; mirror ball blind spots are filled) and the result is written as equirect, cube map, mirror ball or angular map. Generative completion: sky.cloud (BYOK).\n\nExample (Photo to a seamless equirect): `sigmaray sky photo.jpg -o out/`\n\nExample (Repair a panorama and write a cube cross): `sigmaray sky pano.hdr --to cube -o out/`\n\nExample (Mirror ball to a panorama): `sigmaray sky ball.jpg --input mirror_ball -o out/`",
+        "operationId": "run_sky_make",
+        "tags": [
+          "sky"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "inputs"
+                ],
+                "properties": {
+                  "inputs": {
+                    "type": "object",
+                    "properties": {
+                      "image": {
+                        "type": "string",
+                        "description": "Image file path (environment). Photo or sky map"
+                      }
+                    },
+                    "required": [
+                      "image"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "params": {
+                    "title": "MakeParams",
+                    "type": "object",
+                    "properties": {
+                      "input": {
+                        "description": "What `image` is.",
+                        "oneOf": [
+                          {
+                            "type": "string",
+                            "enum": [
+                              "photo",
+                              "equirect",
+                              "cube",
+                              "mirror_ball",
+                              "angular"
+                            ]
+                          },
+                          {
+                            "description": "2:1 = equirect, cube layouts = cube map, anything else = photo. Mirror balls and angular maps must be named.",
+                            "type": "string",
+                            "const": "auto"
+                          }
+                        ],
+                        "default": "auto"
+                      },
+                      "method": {
+                        "oneOf": [
+                          {
+                            "description": "Continue the photo with patches of itself (PatchMatch): natural, no mirror symmetry.",
+                            "type": "string",
+                            "const": "synthesize"
+                          },
+                          {
+                            "description": "Alternate the photo with mirrored copies around the horizon: fastest, but symmetric.",
+                            "type": "string",
+                            "const": "mirror"
+                          }
+                        ],
+                        "description": "Photo input: how the rest of the sphere is made.",
+                        "default": "synthesize",
+                        "x-ui": {
+                          "group": "Photo"
+                        }
+                      },
+                      "fov": {
+                        "description": "Photo input: horizontal field of view in degrees.",
+                        "type": "number",
+                        "format": "float",
+                        "minimum": 10.0,
+                        "maximum": 270.0,
+                        "default": 70.0,
+                        "x-ui": {
+                          "group": "Photo"
+                        }
+                      },
+                      "pitch": {
+                        "description": "Photo input: camera tilt in degrees, positive when looking up.",
+                        "type": "number",
+                        "format": "float",
+                        "minimum": -60.0,
+                        "maximum": 60.0,
+                        "default": 0.0,
+                        "x-ui": {
+                          "group": "Photo"
+                        }
+                      },
+                      "repair": {
+                        "description": "Projected input: repair the seam and poles and fill blind spots or missing faces.",
+                        "type": "boolean",
+                        "default": true
+                      },
+                      "to": {
+                        "oneOf": [
+                          {
+                            "description": "Latitude-longitude panorama, 2:1.",
+                            "type": "string",
+                            "const": "equirect"
+                          },
+                          {
+                            "description": "Six cube faces in one image (see `layout`).",
+                            "type": "string",
+                            "const": "cube"
+                          },
+                          {
+                            "description": "Photo of a chrome ball, 1:1.",
+                            "type": "string",
+                            "const": "mirror_ball"
+                          },
+                          {
+                            "description": "Angular map / light probe, 1:1.",
+                            "type": "string",
+                            "const": "angular"
+                          }
+                        ],
+                        "description": "Output projection.",
+                        "default": "equirect"
+                      },
+                      "layout": {
+                        "oneOf": [
+                          {
+                            "description": "4x3 cross: +Y on top, -X +Z +X -Z across, -Y below.",
+                            "type": "string",
+                            "const": "horizontal_cross"
+                          },
+                          {
+                            "description": "3x4 cross with -Z at the bottom, upside down.",
+                            "type": "string",
+                            "const": "vertical_cross"
+                          },
+                          {
+                            "description": "6x1 row: +X -X +Y -Y +Z -Z.",
+                            "type": "string",
+                            "const": "strip"
+                          },
+                          {
+                            "description": "1x6 column: +X -X +Y -Y +Z -Z.",
+                            "type": "string",
+                            "const": "vertical_strip"
+                          },
+                          {
+                            "description": "3x2 grid: +X -X +Y over -Y +Z -Z.",
+                            "type": "string",
+                            "const": "grid"
+                          }
+                        ],
+                        "description": "Layout of the cube map image when `to` is `cube`.",
+                        "default": "horizontal_cross"
+                      },
+                      "size": {
+                        "description": "Output size: equirect width, cube face size or disc diameter. 0 = automatic.",
+                        "type": "integer",
+                        "format": "uint32",
+                        "minimum": 0,
+                        "maximum": 16384,
+                        "default": 0
+                      },
+                      "yaw": {
+                        "description": "Turn the result around the vertical axis, in degrees.",
+                        "type": "number",
+                        "format": "float",
+                        "minimum": -180.0,
+                        "maximum": 180.0,
+                        "default": 0.0
+                      }
+                    }
+                  },
+                  "output_dir": {
+                    "type": "string",
+                    "description": "Directory for written files (default: next to the first input)"
+                  },
+                  "outputs": {
+                    "type": "array",
+                    "items": {
+                      "enum": [
+                        "image",
+                        "mask",
+                        "px",
+                        "nx",
+                        "py",
+                        "ny",
+                        "pz",
+                        "nz"
+                      ]
+                    },
+                    "description": "Output ports to write (default: all image outputs)"
+                  },
+                  "template": {
+                    "type": "string",
+                    "description": "File name template with {name}, {port}, {kind}, {ext}"
+                  },
+                  "format": {
+                    "type": "string",
+                    "description": "File extension override: png, jpg, tif, exr, tga, webp, dds"
+                  },
+                  "bit_depth": {
+                    "enum": [
+                      "8",
+                      "16",
+                      "32"
+                    ]
+                  },
+                  "name": {
+                    "type": "string"
+                  },
+                  "seed": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "dry_run": {
+                    "type": "boolean",
+                    "default": false,
+                    "description": "Validate and plan only"
+                  },
+                  "overwrite": {
+                    "enum": [
+                      "error",
+                      "replace",
+                      "skip"
+                    ],
+                    "default": "error"
+                  },
+                  "async": {
+                    "type": "boolean",
+                    "default": false,
+                    "description": "Return a job id immediately instead of waiting"
+                  },
+                  "preview_size": {
+                    "type": "integer",
+                    "description": "Fast preview at this size; nothing is written"
+                  },
+                  "return_images": {
+                    "type": "boolean",
+                    "default": false,
+                    "description": "Include base64 PNG thumbnails of outputs"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Run summary (or `{job}` when async)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RunSummary"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid params or input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or wrong bearer token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Output exists",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Op failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Model, plugin or provider unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/ops/sky.seamless/run": {
+      "post": {
+        "summary": "Sky: repair seams and poles",
+        "description": "Makes an equirect or cube map sky seamless: blends or re-synthesises the 360 degree seam (or the twelve cube edges), cleans pinched or smeared poles, and fills the white area of an optional mask (mirror ball blind spot, tripod, missing faces).\n\nExample (Fix the seam and poles of a stitched panorama): `sigmaray sky.seamless pano.hdr -o out/`\n\nExample (Remove a tripod at the nadir): `sigmaray sky.seamless pano.jpg --poles patchmatch --pole-size 15 -o out/`",
+        "operationId": "run_sky_seamless",
+        "tags": [
+          "sky"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "inputs"
+                ],
+                "properties": {
+                  "inputs": {
+                    "type": "object",
+                    "properties": {
+                      "image": {
+                        "type": "string",
+                        "description": "Image file path (environment). Equirect (2:1) or cube map layout"
+                      },
+                      "mask": {
+                        "type": "string",
+                        "description": "Image file path (mask). White = fill (same size as image)"
+                      }
+                    },
+                    "required": [
+                      "image"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "params": {
+                    "title": "RepairParams",
+                    "type": "object",
+                    "properties": {
+                      "projection": {
+                        "description": "Projection of `image`.",
+                        "oneOf": [
+                          {
+                            "type": "string",
+                            "enum": [
+                              "equirect",
+                              "cube"
+                            ]
+                          },
+                          {
+                            "description": "Cube layouts (cross, strip, 3x2 grid) are cube maps; anything else is equirect.",
+                            "type": "string",
+                            "const": "auto"
+                          }
+                        ],
+                        "default": "auto"
+                      },
+                      "layout": {
+                        "description": "Cube layout of `image` when it is a cube map.",
+                        "oneOf": [
+                          {
+                            "type": "string",
+                            "enum": [
+                              "horizontal_cross",
+                              "vertical_cross",
+                              "strip",
+                              "vertical_strip",
+                              "grid"
+                            ]
+                          },
+                          {
+                            "description": "Detect from the aspect ratio.",
+                            "type": "string",
+                            "const": "auto"
+                          }
+                        ],
+                        "default": "auto"
+                      },
+                      "seam": {
+                        "oneOf": [
+                          {
+                            "type": "string",
+                            "enum": [
+                              "none"
+                            ]
+                          },
+                          {
+                            "description": "Spread the colour and detail step across a band on both sides; content stays in place.",
+                            "type": "string",
+                            "const": "blend"
+                          },
+                          {
+                            "description": "Re-synthesise the band from patches of the panorama (equirect only; cube maps blend).",
+                            "type": "string",
+                            "const": "patchmatch"
+                          }
+                        ],
+                        "description": "How the 360 degree seam (equirect) or the face edges (cube map) are made continuous.",
+                        "default": "blend"
+                      },
+                      "band": {
+                        "description": "Width of the repaired seam band: fraction of the panorama width, or of a cube face.",
+                        "type": "number",
+                        "format": "float",
+                        "minimum": 0.005,
+                        "maximum": 0.25,
+                        "default": 0.03
+                      },
+                      "poles": {
+                        "oneOf": [
+                          {
+                            "type": "string",
+                            "enum": [
+                              "none"
+                            ]
+                          },
+                          {
+                            "description": "Replace each pole cap with a smooth fill from its rim: removes pinching and smearing.",
+                            "type": "string",
+                            "const": "smooth"
+                          },
+                          {
+                            "description": "Re-synthesise the caps from nearby patches: keeps texture, removes tripods and logos.",
+                            "type": "string",
+                            "const": "patchmatch"
+                          }
+                        ],
+                        "description": "How the poles of an equirect are cleaned up. Cube maps have no poles.",
+                        "default": "smooth"
+                      },
+                      "pole_size": {
+                        "description": "Radius of each pole cap in degrees.",
+                        "type": "number",
+                        "format": "float",
+                        "minimum": 1.0,
+                        "maximum": 45.0,
+                        "default": 6.0
+                      },
+                      "holes": {
+                        "oneOf": [
+                          {
+                            "description": "Copy patches from the rest of the sky.",
+                            "type": "string",
+                            "const": "patchmatch"
+                          },
+                          {
+                            "description": "Smooth fill from the hole's border.",
+                            "type": "string",
+                            "const": "smooth"
+                          }
+                        ],
+                        "description": "How the white area of `mask` is filled (blind spots, missing faces, tripods).",
+                        "default": "patchmatch"
+                      }
+                    }
+                  },
+                  "output_dir": {
+                    "type": "string",
+                    "description": "Directory for written files (default: next to the first input)"
+                  },
+                  "outputs": {
+                    "type": "array",
+                    "items": {
+                      "enum": [
+                        "image",
+                        "mask"
+                      ]
+                    },
+                    "description": "Output ports to write (default: all image outputs)"
+                  },
+                  "template": {
+                    "type": "string",
+                    "description": "File name template with {name}, {port}, {kind}, {ext}"
+                  },
+                  "format": {
+                    "type": "string",
+                    "description": "File extension override: png, jpg, tif, exr, tga, webp, dds"
+                  },
+                  "bit_depth": {
+                    "enum": [
+                      "8",
+                      "16",
+                      "32"
+                    ]
+                  },
+                  "name": {
+                    "type": "string"
+                  },
+                  "seed": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "dry_run": {
+                    "type": "boolean",
+                    "default": false,
+                    "description": "Validate and plan only"
+                  },
+                  "overwrite": {
+                    "enum": [
+                      "error",
+                      "replace",
+                      "skip"
+                    ],
+                    "default": "error"
+                  },
+                  "async": {
+                    "type": "boolean",
+                    "default": false,
+                    "description": "Return a job id immediately instead of waiting"
+                  },
+                  "preview_size": {
+                    "type": "integer",
+                    "description": "Fast preview at this size; nothing is written"
+                  },
+                  "return_images": {
+                    "type": "boolean",
+                    "default": false,
+                    "description": "Include base64 PNG thumbnails of outputs"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Run summary (or `{job}` when async)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RunSummary"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid params or input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or wrong bearer token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Output exists",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Op failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Model, plugin or provider unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/ops/specular.from_color/run": {
       "post": {
         "summary": "Specular (F0) from color",
@@ -8902,7 +10632,8 @@
                             "mask",
                             "packed",
                             "seam_error",
-                            "depth"
+                            "depth",
+                            "environment"
                           ]
                         },
                         {

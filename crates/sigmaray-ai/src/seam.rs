@@ -4,11 +4,10 @@
 //! Both seamless methods offset the texture by half a tile, so the seams form a cross in the
 //! middle, repaint that cross and offset back.
 
-use sigmaray_core::imgproc::{Filter, resize};
 use sigmaray_core::{ColorSpace, Wrap};
 use sigmaray_ops::seamless::{collect_maps, cross_mask, finish, shift, with_map_ports};
+use sigmaray_sdk::CloudCall;
 use sigmaray_sdk::prelude::*;
-use sigmaray_sdk::{ImageEditRequest, ProviderInfo};
 
 use crate::generators::{blend_into, default_inpaint_model, lama_fill};
 
@@ -45,22 +44,6 @@ fn wrapped_paste(dst: &mut Image, src: &Image, x0: i64, y0: i64) {
 fn centres(start: u32, len: u32, stride: u32) -> Vec<i64> {
     let n = len.div_ceil(stride.max(1)).max(1);
     (0..n).map(|i| start as i64 + (i as i64 * len as i64) / n as i64).collect()
-}
-
-fn provider_param_error(ctx: &RunContext) -> Error {
-    let list: Vec<String> = ctx.providers().list_providers().iter().map(|p| format!("{}{}", p.id, if p.has_key { " (key set)" } else { "" })).collect();
-    if list.is_empty() {
-        Error::params("set `provider`; no BYOK providers are available in this host")
-    } else {
-        Error::params(format!("set `provider` to one of: {} (cloud calls are never made implicitly)", list.join(", ")))
-    }
-}
-
-fn usage(ctx: &RunContext, provider: &str, model: &str, calls: u32) -> serde_json::Value {
-    let info: Option<ProviderInfo> = ctx.providers().list_providers().into_iter().find(|p| p.id == provider);
-    let model = if model.is_empty() { info.as_ref().map(|i| i.default_model.clone()).unwrap_or_default() } else { model.to_string() };
-    let cost = info.and_then(|i| i.estimated_cost_usd).map(|c| c * calls as f64);
-    serde_json::json!({ "provider": provider, "model": model, "calls": calls, "estimated_cost_usd": cost })
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -192,21 +175,11 @@ impl TypedGenerator for CloudInpaint {
     }
 
     fn run_typed(&self, ctx: &mut RunContext, inputs: &Ports, p: Self::Params) -> Result<Ports> {
-        if p.provider.is_empty() {
-            return Err(provider_param_error(ctx));
-        }
+        let mut call = CloudCall::new(ctx, &p.provider, &p.model)?;
         let img = inputs.image("image")?;
-        let req = ImageEditRequest {
-            image: img.as_ref().clone(),
-            mask: Some(inputs.image("mask")?.as_ref().clone()),
-            prompt: p.prompt.clone(),
-            model: (!p.model.is_empty()).then(|| p.model.clone()),
-        };
-        ctx.progress(0.1, &format!("calling {}", p.provider));
-        let mut out = ctx.providers().edit_image(&p.provider, &req)?;
-        out.kind = img.kind;
+        let out = call.edit(img, Some(inputs.image("mask")?), &p.prompt)?;
         ctx.progress(1.0, "done");
-        Ok(Ports::single("image", out).with("usage", usage(ctx, &p.provider, &p.model, 1)))
+        Ok(Ports::single("image", out).with("usage", call.usage()))
     }
 }
 
@@ -266,41 +239,17 @@ impl TypedGenerator for CloudSeamless {
     }
 
     fn run_typed(&self, ctx: &mut RunContext, inputs: &Ports, p: Self::Params) -> Result<Ports> {
-        if p.provider.is_empty() {
-            return Err(provider_param_error(ctx));
-        }
+        let mut call = CloudCall::new(ctx, &p.provider, &p.model)?;
         let img = inputs.image("image")?;
         let (w, h) = img.dims();
         let (dx, dy) = (w / 2, h / 2);
         let shifted = shift(img, dx, dy);
         let mask = mask_image(w, h, p.band);
-
-        let scale = (p.max_size.max(64) as f32 / w.max(h) as f32).min(1.0);
-        let (sw, sh) = (((w as f32 * scale).round() as u32).max(1), ((h as f32 * scale).round() as u32).max(1));
-        let (req_img, req_mask) = if scale < 1.0 {
-            let mut small = resize(&shifted, sw, sh, Filter::Auto, Wrap::Repeat);
-            small.color_space = shifted.color_space;
-            (small, resize(&mask, sw, sh, Filter::Auto, Wrap::Repeat).map(|v| if v > 0.5 { 1.0 } else { 0.0 }))
-        } else {
-            (shifted.clone(), mask.clone())
-        };
-        let req = ImageEditRequest { image: req_img, mask: Some(req_mask), prompt: p.prompt.clone(), model: (!p.model.is_empty()).then(|| p.model.clone()) };
-        ctx.progress(0.1, &format!("calling {}", p.provider));
-        let edited = ctx.providers().edit_image(&p.provider, &req)?;
+        let edited = call.edit_bounded(&shifted, &mask, &p.prompt, p.max_size, 2.0)?;
         ctx.check_cancelled()?;
-
-        let mut result = if scale < 1.0 {
-            let mut up = resize(&edited, w, h, Filter::Auto, Wrap::Repeat).to_channels(3);
-            up.color_space = shifted.color_space;
-            let mut base = shifted.clone();
-            blend_into(&mut base, 0, 0, &up, &mask, 2.0);
-            base
-        } else {
-            edited
-        };
-        result = shift(&result, w - dx, h - dy);
+        let mut result = shift(&edited, w - dx, h - dy);
         result.kind = img.kind;
         ctx.progress(1.0, "done");
-        Ok(Ports::single("image", result).with("mask", shift(&mask, w - dx, h - dy)).with("usage", usage(ctx, &p.provider, &p.model, 1)))
+        Ok(Ports::single("image", result).with("mask", shift(&mask, w - dx, h - dy)).with("usage", call.usage()))
     }
 }

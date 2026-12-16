@@ -4,6 +4,7 @@
 
   const TABS: { id: Workspace; label: string }[] = [
     { id: "material", label: "Material" },
+    { id: "sky", label: "Sky" },
     { id: "bake", label: "Bake" },
     { id: "graph", label: "Graph" },
     { id: "models", label: "Models & keys" },
@@ -35,7 +36,7 @@
   <div class="actions">
     <button class="btn icon ghost" onclick={() => app.undo()} disabled={!app.history.canUndo} title={app.history.canUndo ? `Undo ${app.history.undoLabel} (Ctrl Z)` : "Nothing to undo"} aria-label="Undo"><Icon name="undo" /></button>
     <button class="btn icon ghost" onclick={() => app.redo()} disabled={!app.history.canRedo} title={app.history.canRedo ? `Redo ${app.history.redoLabel} (Ctrl Shift Z)` : "Nothing to redo"} aria-label="Redo"><Icon name="redo" /></button>
-    <button class="btn icon ghost" onclick={() => app.saveRecipe()} disabled={app.workspace === "material" ? !app.material : app.workspace === "graph" ? !app.graph.doc : !app.bake.low} title="Save as a recipe for the CLI (Ctrl S)" aria-label="Save recipe"><Icon name="download" /></button>
+    <button class="btn icon ghost" onclick={() => app.saveRecipe()} disabled={app.workspace === "material" ? !app.material : app.workspace === "graph" ? !app.graph.doc : app.workspace === "sky" ? !app.sky.doc : !app.bake.low} title="Save as a recipe for the CLI (Ctrl S)" aria-label="Save recipe"><Icon name="download" /></button>
     <button class="btn icon ghost" onclick={() => app.setTheme(app.theme === "dark" ? "light" : "dark")} title="Switch to {app.theme === 'dark' ? 'light' : 'dark'} theme" aria-label="Toggle theme"><Icon name={app.theme === "dark" ? "sun" : "moon"} /></button>
   </div>
 </header>

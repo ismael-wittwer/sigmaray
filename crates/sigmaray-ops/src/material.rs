@@ -2,7 +2,7 @@
 
 use sigmaray_core::color::{luminance, rgb_to_hsv};
 use sigmaray_core::imgproc::{self, gaussian_blur};
-use sigmaray_sdk::ImageEditRequest;
+use sigmaray_sdk::CloudCall;
 use sigmaray_sdk::prelude::*;
 
 use crate::common::{res_scale, wrap_of};
@@ -311,16 +311,14 @@ impl TypedGenerator for AlbedoDelight {
     fn run_typed(&self, ctx: &mut RunContext, inputs: &Ports, p: Self::Params) -> Result<Ports> {
         let color = inputs.image("image")?;
         if !p.provider.is_empty() {
-            ctx.progress(0.2, "requesting AI delighting");
-            let req = ImageEditRequest {
-                image: color.as_ref().clone(),
-                mask: None,
-                prompt: "Remove all lighting, shadows and highlights from this texture. Output a flat, evenly lit albedo/base color texture with identical layout, detail and colors. No perspective change.".into(),
-                model: None,
-            };
-            let out = ctx.providers().edit_image(&p.provider, &req)?;
+            let mut call = CloudCall::new(ctx, &p.provider, "")?;
+            let out = call.edit(
+                color,
+                None,
+                "Remove all lighting, shadows and highlights from this texture. Output a flat, evenly lit albedo/base color texture with identical layout, detail and colors. No perspective change.",
+            )?;
             let out = imgproc::resize(&out, color.width(), color.height(), imgproc::Filter::Auto, Wrap::Clamp);
-            return Ok(Ports::single("albedo", out.with_kind(MapKind::Albedo).with_color_space(sigmaray_core::ColorSpace::Srgb)));
+            return Ok(Ports::single("albedo", out.with_kind(MapKind::Albedo).with_color_space(color.color_space)));
         }
         Ok(Ports::single("albedo", delight(color, &p)))
     }

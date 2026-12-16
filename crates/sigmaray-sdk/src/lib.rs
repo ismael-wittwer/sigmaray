@@ -35,6 +35,7 @@
 //! }
 //! ```
 
+pub mod cloud;
 mod context;
 mod descriptor;
 mod generator;
@@ -46,6 +47,7 @@ mod services;
 pub mod testing;
 mod value;
 
+pub use cloud::CloudCall;
 pub use context::{CancelToken, ProgressFn, RunContext};
 pub use descriptor::{Capability, Category, Example, GeneratorDescriptor, PortSpec, PortType, Source};
 pub use generator::{Generator, GeneratorRegistration, Typed, TypedGenerator};

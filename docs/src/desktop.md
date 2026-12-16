@@ -1,6 +1,6 @@
 # Desktop app
 
-The app has four workspaces, picked in the top bar: **Material**, **Bake**, **Graph** and
+The app has five workspaces, picked in the top bar: **Material**, **Sky**, **Bake**, **Graph** and
 **Models & keys**. Everything it does is a recipe run by the same engine as the CLI, so any result
 can be saved as a recipe (Ctrl S) or copied as a CLI command and repeated without the app.
 
@@ -105,6 +105,17 @@ The viewport has four modes (keys 1 to 4):
 
 F fits the view, and **1:1** shows actual pixels.
 
+## Sky
+
+Drop a panorama, cube map, mirror ball photo or regular photo. The left panel shows the steps
+from that source to a seamless sky (build the panorama from a photo, repair seams and poles,
+write the output projection); select one to adjust it in the inspector. Each of the first two
+has an **Algorithmic** and a **Cloud AI** engine. The 3D view puts you inside the sky with a
+chrome or matte ball lit by it, 2D shows the selected step and Tile checks the 360° seam.
+**Export sky** (Ctrl E) writes an equirect, cube map (optionally also six face files), mirror
+ball or angular map as EXR, Radiance HDR or PNG. See
+[Skies and environment maps](guides/sky.md).
+
 ## Bake
 
 Drop a low-poly and a high-poly mesh (OBJ, glTF, GLB, PLY or FBX). Names containing `low`/`high`
@@ -149,7 +160,7 @@ provider.
 | Keys | Action |
 |---|---|
 | Ctrl K | Command palette |
-| Ctrl O | Open an image (Material), mesh (Bake) or recipe (Graph) |
+| Ctrl O | Open an image (Material, Sky), mesh (Bake) or recipe (Graph) |
 | Ctrl E, Shift Ctrl E | Export, export to another folder |
 | Ctrl S | Save the workspace as a recipe |
 | Ctrl B | Bake |

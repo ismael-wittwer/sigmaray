@@ -46,7 +46,7 @@ export interface OpInfo {
   defaults: Params;
 }
 
-export type ImageFormat = "png" | "jpg" | "tiff" | "exr" | "tga" | "bmp" | "webp" | "dds";
+export type ImageFormat = "png" | "jpg" | "tiff" | "exr" | "hdr" | "tga" | "bmp" | "webp" | "dds";
 export type BitDepth = "8" | "16" | "32";
 
 export interface PresetMap {

@@ -3,44 +3,71 @@
   import { fields, groupFields } from "../schema";
   import { cropOutputSize, cropPixels, MAP_BY_ID, stepCli, TILING_ENGINES, type MapId } from "../material";
   import { cliCommand } from "../material";
+  import { cloudCalls, cloudProvider } from "../cloud";
+  import { SKY_BUILD_ENGINES, SKY_INPUTS, SKY_REPAIR_ENGINES, skyInput, stepOp, type SkyStep } from "../sky";
   import Field from "./Field.svelte";
   import Icon from "./Icon.svelte";
   import type { OpInfo, Params } from "../types";
 
-  type Target = { kind: "map"; id: MapId } | { kind: "tiling" } | { kind: "bake" } | { kind: "source" } | null;
+  type Target = { kind: "map"; id: MapId } | { kind: "tiling" } | { kind: "bake" } | { kind: "source" } | { kind: "sky"; step: SkyStep } | null;
+
+  const SKY_TITLES: Record<SkyStep, string> = { source: "Sky source", build: "Build the panorama", repair: "Repair seams and poles", output: "Output" };
 
   const target = $derived<Target>(
     app.workspace === "bake"
       ? { kind: "bake" }
-      : !app.material
-        ? null
-        : app.selected === "source"
-          ? { kind: "source" }
-          : app.selected === "tiling"
-            ? { kind: "tiling" }
-            : { kind: "map", id: app.selected },
+      : app.workspace === "sky"
+        ? app.sky.doc
+          ? { kind: "sky", step: app.sky.selected }
+          : null
+        : !app.material
+          ? null
+          : app.selected === "source"
+            ? { kind: "source" }
+            : app.selected === "tiling"
+              ? { kind: "tiling" }
+              : { kind: "map", id: app.selected },
   );
 
+  /** The op behind a sky step; null for steps the source doesn't need. */
+  const skyStep = $derived(target?.kind === "sky" && app.sky.doc ? stepOp(app.sky.doc, target.step) : null);
+
   const op = $derived<OpInfo | undefined>(
-    target?.kind === "map" ? app.op(MAP_BY_ID[target.id].op) : target?.kind === "tiling" ? app.op(app.material!.tiling.op) : target?.kind === "bake" ? app.op("bake.mesh") : undefined,
+    target?.kind === "map"
+      ? app.op(MAP_BY_ID[target.id].op)
+      : target?.kind === "tiling"
+        ? app.op(app.material!.tiling.op)
+        : target?.kind === "bake"
+          ? app.op("bake.mesh")
+          : skyStep
+            ? app.op(skyStep.op)
+            : undefined,
   );
 
   const params = $derived<Params>(
-    target?.kind === "map" ? app.material!.maps[target.id].params : target?.kind === "tiling" ? app.material!.tiling.params : target?.kind === "bake" ? app.bake.params : {},
+    target?.kind === "map" ? app.material!.maps[target.id].params : target?.kind === "tiling" ? app.material!.tiling.params : target?.kind === "bake" ? app.bake.params : (skyStep?.params ?? {}),
   );
 
-  const enabled = $derived(target?.kind === "map" ? app.material!.maps[target.id].enabled : target?.kind === "tiling" ? app.material!.tiling.enabled : true);
-  const groups = $derived(op ? groupFields(fields(op)) : []);
-  const title = $derived(target?.kind === "map" ? MAP_BY_ID[target.id].label : target?.kind === "tiling" ? "Make tileable" : target?.kind === "bake" ? "Bake settings" : "Source");
+  const enabled = $derived(
+    target?.kind === "map" ? app.material!.maps[target.id].enabled : target?.kind === "tiling" ? app.material!.tiling.enabled : target?.kind === "sky" && target.step === "repair" ? app.sky.doc!.repair.enabled : true,
+  );
+  const groups = $derived(op ? groupFields(fields(op).filter((f) => !skyStep?.hide.has(f.key))) : []);
+  const title = $derived(
+    target?.kind === "map" ? MAP_BY_ID[target.id].label : target?.kind === "tiling" ? "Make tileable" : target?.kind === "bake" ? "Bake settings" : target?.kind === "sky" ? SKY_TITLES[target.step] : "Source",
+  );
+  const skyEngines = $derived(target?.kind === "sky" ? (target.step === "build" ? SKY_BUILD_ENGINES : target.step === "repair" ? SKY_REPAIR_ENGINES : null) : null);
 
   /** Local AI or cloud use, shown so nothing AI-backed runs unnoticed. */
   const badge = $derived.by(() => {
     if (!op) return null;
     const model = String(params.ai_model ?? params.model ?? "");
-    const provider = String(params.provider ?? "");
-    if (op.id === "seamless.cloud" || provider) {
+    const provider = cloudProvider(op, params);
+    if (provider !== null) {
       const p = app.providers.find((x) => x.id === provider);
-      return { kind: "cloud", text: p ? `Cloud: ${p.name}` : "Cloud: choose a provider", detail: p ? (p.has_key ? (p.estimated_cost_usd ? `about $${p.estimated_cost_usd.toFixed(2)} per run` : "uses your key") : "no API key yet") : "" };
+      const calls = cloudCalls(op, params);
+      const each = p?.estimated_cost_usd;
+      const cost = each ? (calls > 1 ? `up to ${calls} calls, at most about $${(each * calls).toFixed(2)} per run` : `about $${each.toFixed(2)} per run`) : calls > 1 ? `up to ${calls} calls per run` : "uses your key";
+      return { kind: "cloud", text: p ? `Cloud: ${p.name}` : "Cloud: choose a provider", detail: p ? (p.has_key ? cost : "no API key yet") : "" };
     }
     if (op.id === "seamless.ai_inpaint" || model) {
       const m = app.models.find((x) => x.id === model) ?? app.models.find((x) => x.task === "inpaint" && x.default);
@@ -53,6 +80,18 @@
     if (target?.kind === "bake") app.bake.params[key] = v;
     else if (target?.kind === "map") app.setParam(target.id, key, v);
     else if (target?.kind === "tiling") app.setParam("tiling", key, v);
+    else if (target?.kind === "sky") app.sky.setParam(target.step, key, v);
+  }
+
+  function toggle() {
+    if (target?.kind === "map") app.toggleStep(target.id);
+    else if (target?.kind === "tiling") app.toggleStep("tiling");
+    else if (target?.kind === "sky") app.sky.toggleRepair();
+  }
+
+  function setEngine(op: string) {
+    if (target?.kind === "tiling") app.setTilingEngine(op);
+    else if (target?.kind === "sky" && (target.step === "build" || target.step === "repair")) app.sky.setEngine(target.step, op);
   }
 
   function commit(key: string) {
@@ -70,6 +109,9 @@
       void app.copy(`${cliCommand(op, inputs, params)} -o ${b.outputDir ?? "out"}`, "the command");
     } else if (app.material && (target?.kind === "map" || target?.kind === "tiling")) {
       void app.copy(stepCli(app.material, target.kind === "map" ? target.id : "tiling", app.ops, app.preset()), "the command");
+    } else if (target?.kind === "sky" && app.sky.doc) {
+      const shown = Object.fromEntries(Object.entries(params).filter(([k]) => !skyStep?.hide.has(k)));
+      void app.copy(`${cliCommand(op, { image: app.sky.doc.source.path }, shown)} -o ${app.sky.doc.outputDir ?? "out"}`, "the command");
     }
   }
 
@@ -79,13 +121,14 @@
       app.commit("reset bake settings");
     } else if (target?.kind === "map") app.resetStep(target.id);
     else if (target?.kind === "tiling") app.resetStep("tiling");
+    else if (target?.kind === "sky") app.sky.resetStep(target.step);
   }
 </script>
 
 <aside class="inspector">
   {#if !target}
     <div class="empty">
-      <p class="muted">Settings for the selected map appear here.</p>
+      <p class="muted">Settings for the selected {app.workspace === "sky" ? "step" : "map"} appear here.</p>
     </div>
   {:else if target.kind === "source"}
     {@const s = app.material!.source}
@@ -115,12 +158,36 @@
         <button class="btn wide" onclick={() => app.openDialog("image")}><Icon name="open" /> Replace image</button>
       </div>
     </div>
+  {:else if target.kind === "sky" && !op}
+    {@const doc = app.sky.doc!}
+    {@const input = skyInput(doc)}
+    <header>
+      <h2>{title}</h2>
+    </header>
+    <div class="body scroll">
+      {#if target.step === "build"}
+        <p class="help">The source is already a {SKY_INPUTS.find((i) => i.id === input)?.label.toLowerCase()}, so there is no panorama to build. Set <strong>Source is</strong> to Photo if it's a regular photo.</p>
+      {:else}
+        <dl class="facts">
+          <dt>File</dt><dd title={doc.source.path}>{doc.source.name}</dd>
+          <dt>Size</dt><dd>{doc.source.width} × {doc.source.height}</dd>
+          <dt>Colour</dt><dd>{doc.source.color_space === "srgb" ? "sRGB" : doc.source.color_space === "linear" ? "Linear (HDR)" : doc.source.color_space}</dd>
+          <dt>Read as</dt><dd>{SKY_INPUTS.find((i) => i.id === input)?.label}{doc.input === "auto" ? " (detected)" : ""}</dd>
+        </dl>
+        <p class="help">
+          {#if input === "photo"}A photo covers only part of the sphere. <strong>Build the panorama</strong> wraps it around the horizon and fills in the rest.{:else if input === "equirect"}A 2:1 panorama is used as it is. Turn on <strong>Repair</strong> if its 360° seam or poles show.{:else}The source is read into a panorama first, then repaired and projected to the output.{/if}
+        </p>
+      {/if}
+      <div class="actions">
+        <button class="btn wide" onclick={() => app.openDialog("image")}><Icon name="open" /> Replace image</button>
+      </div>
+    </div>
   {:else if op}
     <header>
       <div class="title-row">
         <h2>{title}</h2>
-        {#if target.kind !== "bake"}
-          <button class="switch" class:on={enabled} role="switch" aria-checked={enabled} aria-label="Export {title}" title={enabled ? "Included in the export" : "Not exported"} onclick={() => app.toggleStep(target.kind === "map" ? target.id : "tiling")}><span></span></button>
+        {#if target.kind === "map" || target.kind === "tiling" || (target.kind === "sky" && target.step === "repair")}
+          <button class="switch" class:on={enabled} role="switch" aria-checked={enabled} aria-label="{target.kind === 'sky' ? 'Run' : 'Export'} {title}" title={target.kind === "sky" ? (enabled ? "On" : "Off") : enabled ? "Included in the export" : "Not exported"} onclick={toggle}><span></span></button>
         {/if}
       </div>
       <p class="op" title={op.description}>{op.name} <span class="faint">{op.versioned_id}</span></p>
@@ -133,15 +200,16 @@
       {/if}
     </header>
     <div class="body scroll">
-      {#if target.kind === "tiling"}
-        <div class="engines" role="radiogroup" aria-label="Tiling engine">
-          {#each TILING_ENGINES as e (e.op)}
-            <button role="radio" aria-checked={app.material!.tiling.op === e.op} class:on={app.material!.tiling.op === e.op} onclick={() => app.setTilingEngine(e.op)} title={e.hint}>{e.label}</button>
+      {#if target.kind === "tiling" || skyEngines}
+        {@const engines = skyEngines ?? TILING_ENGINES}
+        <div class="engines" role="radiogroup" aria-label="Engine">
+          {#each engines as e (e.op)}
+            <button role="radio" aria-checked={op.id === e.op} class:on={op.id === e.op} onclick={() => setEngine(e.op)} title={e.hint}>{e.label}</button>
           {/each}
         </div>
-        <p class="help">{TILING_ENGINES.find((e) => e.op === app.material!.tiling.op)?.hint}</p>
+        <p class="help">{engines.find((e) => e.op === op.id)?.hint}</p>
       {/if}
-      {#if op.description && target.kind !== "tiling"}
+      {#if op.description && target.kind !== "tiling" && !skyEngines}
         <p class="help">{op.description}</p>
       {/if}
       {#each groups as g (g.group)}

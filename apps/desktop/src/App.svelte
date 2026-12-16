@@ -6,6 +6,7 @@
   import TopBar from "./lib/components/TopBar.svelte";
   import MaterialPanel from "./lib/components/MaterialPanel.svelte";
   import BakePanel from "./lib/components/BakePanel.svelte";
+  import SkyPanel from "./lib/components/SkyPanel.svelte";
   import Viewport from "./lib/components/Viewport.svelte";
   import Inspector from "./lib/components/Inspector.svelte";
   import GraphPanel from "./lib/components/GraphPanel.svelte";
@@ -57,7 +58,7 @@
       void (app.workspace === "bake" ? app.openDialog("mesh", app.bake.low ? "high" : "low") : app.workspace === "graph" ? app.openDialog("recipe") : app.openDialog("image"));
     } else if (k === "e") {
       e.preventDefault();
-      void (app.workspace === "bake" ? app.exportBake() : app.workspace === "graph" ? app.exportGraph(e.shiftKey) : app.exportMaterial(e.shiftKey));
+      void (app.workspace === "bake" ? app.exportBake() : app.workspace === "graph" ? app.exportGraph(e.shiftKey) : app.workspace === "sky" ? app.sky.exportSky(e.shiftKey) : app.exportMaterial(e.shiftKey));
     } else if (k === "s") {
       e.preventDefault();
       void app.saveRecipe();
@@ -110,7 +111,9 @@
           ? "Drop to load the meshes. Names with low and high pick their slots."
           : "Drop on a slot, or anywhere to fill the next free one"
         : drag.kind === "image"
-          ? "Drop to make a material from this image"
+          ? app.workspace === "sky"
+            ? "Drop to make a sky from this image"
+            : "Drop to make a material from this image"
           : drag.kind === "recipe"
             ? "Drop to open the recipe"
             : "Sigmaray can't open this file",
@@ -136,7 +139,7 @@
       <GraphView />
       <GraphInspector />
     {:else}
-      {#if app.workspace === "bake"}<BakePanel />{:else}<MaterialPanel />{/if}
+      {#if app.workspace === "bake"}<BakePanel />{:else if app.workspace === "sky"}<SkyPanel />{:else}<MaterialPanel />{/if}
       <Viewport />
       <Inspector />
     {/if}

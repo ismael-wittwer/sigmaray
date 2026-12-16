@@ -82,6 +82,14 @@
         <p class="note error"><Icon name="warning" size={14} /> {g.errors[node.id]}</p>
       {:else if missing.length}
         <p class="note warn"><Icon name="info" size={14} /> Connect {missing.map((p) => prettify(p.name)).join(" and ")} to run this node.</p>
+      {:else if g.held.has(node.id)}
+        <p class="note warn">
+          <Icon name="cloud" size={14} />
+          <span>
+            {g.cloud.some((s) => s.node === node.id) ? "This node calls a cloud provider" : "This node reads from a cloud node"}, so live previews skip it.
+            <button class="link" onclick={() => g.runCloud()}>Run cloud nodes</button>
+          </span>
+        </p>
       {/if}
 
       {#if op.description}<p class="help">{op.description}</p>{/if}
@@ -276,6 +284,14 @@
 
   .note.warn {
     background: color-mix(in srgb, var(--warn) 14%, transparent);
+  }
+
+  .link {
+    border: 0;
+    background: none;
+    padding: 0;
+    color: var(--accent);
+    font-size: inherit;
   }
 
   .help {
